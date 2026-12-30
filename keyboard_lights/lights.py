@@ -808,7 +808,7 @@ def blast(age, under, paint):
     for key, color in zip(MID, under):
         since = age - reach((2, 14), key) / 13
         if since > 0:
-            color = mix(color, mix(paint, (paint[0] + 35, paint[1] * 1.14, paint[2]), since), math.exp(-2.6 * since))
+            color = mix(color, mix(paint, (paint[0] + 35, min(255, paint[1] * 1.14), paint[2]), since), math.exp(-2.6 * since))
         out.append(mix(color, (30, 40, 255), 1 - abs(since) / 0.12))
     return out
 
@@ -1538,6 +1538,26 @@ def give_back(kb):
             pass  # they are back; the next start just does not read them again
 
 
+def give_back_at_last(kb=None):
+    """The end of the program. Some tries, because Launcher may be talking to the keyboard too."""
+    ends = time.perf_counter() + 4  # Windows waits 5 seconds when it shuts down
+    while time.perf_counter() < ends:
+        try:
+            kb = kb or connect()
+            give_back(kb)
+            print("Your own colors were sent." if isinstance(kb, Air) else "Your own colors are back." if kb.get_colors() == MINE else "Colors differ. Unplug and replug.")
+            break
+        except WrongKeyboard:  # no keyboard to give them to
+            break
+        except (Exception, SystemExit):
+            if kb:
+                kb.close()
+            kb = None
+            time.sleep(0.3)
+    if kb:
+        kb.close()
+
+
 def heard(bands, beat=None):
     """32 loudness numbers of this moment, from sound.py or from another program."""
     with lock:
@@ -1628,7 +1648,8 @@ def draw():
         try:
             if state["paused"]:
                 state["problem"] = ""
-                if changed:
+                # Sent over the air, nobody can say it arrived. Once the cable is in, as Launcher needs, make sure.
+                if changed or own_effect is not None and not own_back and cable_is_in():
                     try:
                         kb = kb or connect()
                         give_back(kb)
@@ -1638,7 +1659,7 @@ def draw():
                 if kb:
                     kb.close()
                     kb = None
-                stop.wait(1 if changed else 0.3)
+                stop.wait(1 if changed or not own_back else 0.3)
                 continue
             if problem:  # Pause still works above, and the last good picture stays on the keys
                 state["problem"], looked = problem, 0.0
@@ -1697,21 +1718,9 @@ def draw():
             stop.wait(1)
         wake.wait(max(0, 1 / (AIR_FPS if isinstance(kb, Air) else FPS) - (time.perf_counter() - now)))
         wake.clear()
-    ends = time.perf_counter() + 4  # Windows waits 5 seconds when it shuts down
-    while changed and time.perf_counter() < ends:
-        try:
-            kb = kb or connect()
-            give_back(kb)
-            changed = False
-            print("Your own colors were sent." if isinstance(kb, Air) else "Your own colors are back." if kb.get_colors() == MINE else "Colors differ. Unplug and replug.")
-        except WrongKeyboard:  # no keyboard to give them to
-            break
-        except (Exception, SystemExit):
-            if kb:
-                kb.close()
-            kb = None
-            time.sleep(0.3)
-    if kb:
+    if changed:
+        give_back_at_last(kb)
+    elif kb:
         kb.close()
 
 
@@ -2304,6 +2313,11 @@ def check_effects():
                 fx = Effects(lambda k: False, 0.0)
                 fx.paint(1000000, MINE, still, {n: n in allowed for n in EGGS})
                 assert fx.egg == ("camera" if still and len(allowed) == 2 and "surprise" in allowed else None), "surprise"
+    for name, egg in EGGS.items():  # strong colors over strong colors: a number above 255 would stop the drawing
+        for i in range(40 if egg[3] else 0):
+            for color in (RED, WHITE, (170, 255, 255)):
+                for under in ([RED] * LIGHTS, [(0, 0, 0)] * LIGHTS):
+                    assert all(0 <= s <= 255 and 0 <= v <= 255 for _, s, v in scaled(egg[3](egg[2] * i / 40, under, color), 1)), name
     # Escape and a light Backspace stay near their own key.
     for step in range(25):
         moved = [i for i, (a, b) in enumerate(zip(escape(step / 30, MINE, RED), MINE)) if scaled([a], 1) != scaled([b], 1)]
@@ -2365,7 +2379,12 @@ def port_is_free():
 
 def quit_running():
     """Ends the running light program and waits until the keyboard has its own colors back. False: it still runs."""
+    global mine
     if port_is_free():
+        mine, own = personal.load_keys(), personal.load_own()
+        if own and not own[-1]:  # it was killed, and its picture may still be on the keys
+            use_own(*own)
+            give_back_at_last()
         return True
     about_it = ask_running("/about")
     if about_it is not None and not is_ours(about_it):

@@ -146,6 +146,11 @@ def installer(p, t):
     assert t.lights.quit_running() and not p.thread.is_alive() and t.board.own(), "it did not end"
     assert json.loads((t.FOLDER / "KeyboardLights" / "settings.json").read_text())["look"] == "rain", "the last choice was not saved"
     assert t.lights.quit_running(), "nothing runs, so there is nothing to wait for"
+    # killed: the picture is still on the keys, and nobody is there to give the colors back
+    import personal
+    personal.save_own(t.board.saved[0], 5, 180, False, t.FOLDER / "KeyboardLights")
+    t.board.colors, t.board.effect, t.board.bright = [(1, 255, 255)] * 108, 0x17, 90
+    assert t.lights.quit_running() and t.board.own(), "uninstall after a crash must give the colors back"
 
 
 def wrong_keyboard(p, t):

@@ -36,8 +36,11 @@ All three run on every pull request, and so does a setup file that is installed,
 1. **Nothing that saves.** A new message needs a source, a line in [PROTOCOL.md](PROTOCOL.md), a place on the list in `keyboard.py` and a test.
 2. **Give back what was there.** Colors, effect and brightness go back on pause, exit and removal.
 3. **Keys are light, not data.** Which key was pressed is never written, logged or sent, and never shows on the page.
+   Key effects go to the keyboard only; `GET /state` shows the picture without them.
 4. **No fast flashing.** White over a quarter of the board at most three times a second. `test_music.py` counts.
 5. **No keyboard firmware in this repository.**
+
+Known limits: two V6 Ultra Hybrids that take turns on one PC while the app runs share one set of own colors, and two Windows users who are signed in at the same time share one running app.
 
 ## The films in the README
 

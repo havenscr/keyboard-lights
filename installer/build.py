@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "keyboard_lights"))
 from version import VERSION  # noqa: E402
 
 PYTHON = "3.13.17"
-PYTHON_SHA256 = ""  # filled in after the first signed build; empty: only the signature is checked
+PYTHON_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"  # of the file whose signature was checked
 OUT = ROOT / "build"
 APP = OUT / "app"
 
@@ -41,7 +41,7 @@ def python():
         urllib.request.urlretrieve(f"https://www.python.org/ftp/python/{PYTHON}/{file.name}", file)
     found = hashlib.sha256(file.read_bytes()).hexdigest()
     print(f"{file.name} sha256 {found}")
-    if PYTHON_SHA256 and found != PYTHON_SHA256:
+    if found != PYTHON_SHA256:
         raise SystemExit("This is not the Python that was checked.")
     zipfile.ZipFile(file).extractall(APP / "python")
     for name in ("python.exe", "pythonw.exe", "python313.dll"):

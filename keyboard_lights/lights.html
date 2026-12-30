@@ -181,7 +181,10 @@ const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag)
 const icon = name => { const t = document.createElement("template"); t.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`; return t.content.firstChild; };
 const narrow = matchMedia("(max-width: 899px)");
 const act = body => { touched = 0; return set(body, true); };  // a button that changes lists: show the answer at once
-const set = (body, quick) => { if (!quick) touched = Date.now(); return fetch("/set", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {}); };
+/* one message at a time, in order. While one is on its way, a moving slider (id) keeps only its newest value */
+const queue = []; let sending = false;
+const sendAll = async () => { sending = true; while (queue.length) { const {body, ok} = queue.shift(); await fetch("/set", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {}); ok(); } sending = false; };
+const set = (body, quick, id) => new Promise(ok => { if (!quick) touched = Date.now(); const end = queue.at(-1); if (id && end && end.id === id) { end.ok(); end.body = body; end.ok = ok; } else queue.push({id, body, ok}); if (!sending) sendAll(); });
 let touched = 0;
 
 /* the parts */
@@ -233,7 +236,7 @@ const askName = (at, title, value, done) => { const go = v => { if (v.trim()) { 
 
 /* themes: the built-in ones, your own, and the one you are changing */
 const setsBox = el("div", {className: "sets"}), colorsP = panel("not-effects", "colors", "Colors", setsBox);
-const wells = [0, 1, 2, 3].map(n => { const i = el("input", {type: "color", ariaLabel: ["First color", "Second color", "Third color", "Ground color"][n]}); i.oninput = () => { i.moved = Date.now(); set({mix: wells.map(w => w.value)}); }; return i; });
+const wells = [0, 1, 2, 3].map(n => { const i = el("input", {type: "color", ariaLabel: ["First color", "Second color", "Third color", "Ground color"][n]}); i.oninput = () => { i.moved = Date.now(); set({mix: wells.map(w => w.value)}, false, "mix"); }; return i; });
 const mixName = el("span", {className: "grow"}), mixLine = el("div", {className: "line"});
 let editing = "", setsKey = "", mixKey = "", owns = [];
 const themeOf = id => { const own = owns.find(t => t[0] === id); return own ? [own[0], own[1], own[2]] : info.palettes.filter(p => !p[0].startsWith("own")).map(([i, n, c]) => [i, n, c.map(hex)]).find(p => p[0] === id); };
@@ -321,7 +324,7 @@ const control = (name, spec, out) => {
   const [key, label, kind, , low, high, step] = spec, flip = kind === "switch", i = el("input", {type: flip ? "checkbox" : kind, ariaLabel: label});
   if (kind === "range") { i.min = low; i.max = high; i.step = step; }
   i.draw = () => { fill(i); if (out) out.value = words2(i, spec); };
-  i.oninput = () => { i.moved = Date.now(); i.draw(); set({opt: [name, key, flip ? i.checked : kind === "color" ? i.value : +i.value]}); };
+  i.oninput = () => { i.moved = Date.now(); i.draw(); set({opt: [name, key, flip ? i.checked : kind === "color" ? i.value : +i.value]}, false, name + " " + key); };
   controls.push({name, key, i}); return i;
 };
 const optsBox = el("div", {className: "opts"}), optsTitle = el("span"), optsReset = el("button", {className: "btn small"}, icon("reset"), "Back to normal");
@@ -423,7 +426,7 @@ const refresh = async now => {
 setInterval(() => { if (!document.hidden && !calm.matches) tiles.forEach(b => { if (b.getAttribute("aria-pressed") === "true" || b.matches(":hover")) { b.n++; paint(b); } }); }, 125);
 
 const texts = {bright: v => Math.round(v * 100) + "%", tone: v => Math.round(v), depth: v => Math.round(v * 100) + "%", speed: v => (+v).toFixed(2).replace(/0$/, "") + "x"};
-for (const id in texts) { const i = $(id); i.draw = () => { fill(i); $(id + "Text").value = texts[id](i.value); }; i.oninput = () => { i.draw(); set({[id]: +i.value}); }; }
+for (const id in texts) { const i = $(id); i.draw = () => { fill(i); $(id + "Text").value = texts[id](i.value); }; i.oninput = () => { i.draw(); set({[id]: +i.value}, false, id); }; }
 const follow = now => controls.forEach(({name, key, i}) => { const v = now.options[name][key]; if (Date.now() - (i.moved || 0) < 600) return; if (typeof v === "boolean") i.checked = v; else { i.value = v; i.draw(); } });
 const light = ([h, s, v]) => { const f = (n, k = (n + h / 256 * 6) % 6) => v / 255 - v / 255 * s / 255 * Math.max(0, Math.min(k, 4 - k, 1)); return .3 * f(5) + .59 * f(3) + .11 * f(1); };
 $("paused").onclick = () => set({paused: $("paused").getAttribute("aria-pressed") !== "true"});
@@ -450,7 +453,7 @@ async function tick() {
     undoB.disabled = !now.can_undo; hint.textContent = now.playing ? "Music is playing now. Your paint shows when it stops." : "Click or drag over keys on the picture. Every key shines equally bright, so black shows as white.";
     if ($("paused").getAttribute("aria-pressed") !== String(now.paused) || !$("paused").firstChild) $("paused").replaceChildren(icon(now.paused ? "play" : "pause"), ...(now.paused ? ["Turn lights back on"] : ["Pause", el("u", {textContent: "for Launcher"})]));
     $("paused").setAttribute("aria-pressed", now.paused);
-    say(now.paused ? "Paused. You can open Keychron Launcher now. Close it before you turn the lights back on." : now.problem || now.unsaved || now.note);
+    say(now.paused ? now.problem || "Paused. You can open Keychron Launcher now. Close it before you turn the lights back on." : now.problem || now.unsaved || now.note);
     refresh(now);
   } catch { say("The light program is not running."); }
   setTimeout(tick, document.hidden ? 1000 : 60);

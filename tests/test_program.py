@@ -60,7 +60,7 @@ def pause(p, t):
     p.ask("/set", {"paused": False})
     p.until(lambda: p.moves(), "it does not go on after the pause")
     own = json.loads((t.FOLDER / "KeyboardLights" / "own-lights.json").read_text())
-    assert own == {"effect": 0x17, "colors": [[9, 9, 200]] * 108}, "the new colors from Launcher were not taken over"
+    assert own == {"back": False, "effect": 0x17, "bright": 120, "colors": [[9, 9, 200]] * 108}, "the new colors from Launcher were not taken over"
     p.quit()
     assert t.board.own()
 
@@ -85,6 +85,74 @@ def crash(p, t):
     assert t.board.own()
 
 
+def launcher_open(p, t):
+    """The keyboard gives wrong answers for a while, as when Launcher is open. Pause and quit try again until it worked."""
+    p.until(lambda: p.moves(), "it does not start")
+    t.board.garble = 3
+    p.ask("/set", {"paused": True})
+    p.until(lambda: "not back yet" in p.state()["problem"], "it must say that the colors are not back")
+    p.until(lambda: t.board.own() and not p.state()["problem"], "pause must try again")
+    p.ask("/set", {"paused": False})
+    p.until(lambda: p.moves(), "it does not go on after the pause")
+    t.board.garble = 3
+    p.quit()
+    assert t.board.own(), "quit must try again"
+
+
+def dark(p, t):
+    """The owner has the lights all the way down. They must not come back bright."""
+    p.until(lambda: p.moves(), "it does not start")
+    assert t.board.bright > 0 and p.state()["home"] == 0
+    p.quit()
+    assert t.board.own() and t.board.bright == 0
+
+
+def changed_since(p, t):
+    """It ended well last time, and you changed your lights since. The new ones count, not those of the first day."""
+    p.until(lambda: p.moves(), "it does not start")
+    assert [tuple(c) for c in t.lights.MINE] == t.board.saved[0] and p.state()["home"] == 180
+    p.quit()
+    assert t.board.own()
+
+
+def killed_then_removed(p, t):
+    """It was killed, and the next one is told to quit at once, as when you uninstall."""
+    p.quit()
+    assert t.board.own(), "the picture of the killed program stays on the keys"
+
+
+def private_keys(p, t):
+    """The keys show that Backspace is held. The page and other programs do not."""
+    p.ask("/set", {"look": "a"})
+    time.sleep(1)
+    calm, frame = list(t.board.colors), p.state()["frame"]
+    held.add(0x08)
+    p.until(lambda: sum(a != b for a, b in zip(calm, t.board.colors)) > 5, "the keyboard does not show it")
+    for _ in range(20):
+        assert p.state()["frame"] == frame, "the page shows which key you press"
+        time.sleep(0.03)
+    held.clear()
+    p.ask("/set", {"play": "backspace"})
+    p.until(lambda: p.state()["frame"] != frame, "the Try button must show on the page")
+    p.quit()
+
+
+def installer(p, t):
+    """What the installer does: `quit`, on a PC with a proxy, and again when nothing runs."""
+    os.environ.update(http_proxy="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9")
+    p.until(lambda: p.moves(), "it does not start")
+    p.ask("/set", {"look": "rain"})
+    assert t.lights.is_ours(t.lights.ask_running("/about")) and not t.lights.is_ours("[]") and not t.lights.is_ours("")
+    assert t.lights.quit_running() and not p.thread.is_alive() and t.board.own(), "it did not end"
+    assert json.loads((t.FOLDER / "KeyboardLights" / "settings.json").read_text())["look"] == "rain", "the last choice was not saved"
+    assert t.lights.quit_running(), "nothing runs, so there is nothing to wait for"
+    # killed: the picture is still on the keys, and nobody is there to give the colors back
+    import personal
+    personal.save_own(t.board.saved[0], 5, 180, False, t.FOLDER / "KeyboardLights")
+    t.board.colors, t.board.effect, t.board.bright = [(1, 255, 255)] * 108, 0x17, 90
+    assert t.lights.quit_running() and t.board.own(), "uninstall after a crash must give the colors back"
+
+
 def wrong_keyboard(p, t):
     """The right number on the plug, but 87 lights: hands off."""
     p.until(lambda: "nothing was changed" in p.state()["problem"], "it must say that it does not know this keyboard")
@@ -101,6 +169,9 @@ def web_page(p, t):
         c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=5)
         c.request(method, path, body, head)
         return c.getresponse().status
+    c = http.client.HTTPConnection("127.0.0.1", p.port, timeout=5)
+    c.request("GET", "/")
+    assert c.getresponse().headers["X-Frame-Options"] == "DENY", "another page could put this one under its own buttons"
     assert raw("GET", "/", None) == 200 and raw("GET", "/state", None, Host="evil.example") == 403
     assert raw("POST", "/set", '{"look": "rain"}', **{"Content-Type": "text/plain"}) == 403
     assert raw("POST", "/quit", "{}", **{"Content-Type": "text/plain"}) == 403
@@ -109,16 +180,24 @@ def web_page(p, t):
     p.quit()
 
 
-STORIES = {f.__name__: f for f in (first_start, own_ears, pause, unplug, crash, wrong_keyboard, web_page)}
+STORIES = {f.__name__: f for f in (first_start, own_ears, pause, unplug, crash, launcher_open, dark, changed_since, killed_then_removed, private_keys,
+                                    installer, wrong_keyboard, web_page)}
+held = set()  # keys of this PC that are down, for private_keys
 
 
 def one(name, port):
     import pretend as t
     if name == "wrong_keyboard":
         t.board.lights = 87
-    if name == "crash":  # what a killed program leaves: its file, and its picture on the keys
-        import personal
-        personal.save_own(t.board.saved[0], 5, t.FOLDER / "KeyboardLights")
+    if name == "dark":
+        t.board.saved = *t.board.saved[:2], 0
+        t.board.power()
+    t.lights.windows_is_down = held.__contains__
+    import personal
+    if name == "changed_since":
+        personal.save_own([(1, 2, 3)] * 108, 9, 50, True, t.FOLDER / "KeyboardLights")
+    if name in ("crash", "killed_then_removed"):  # what a killed program leaves: its file, and its picture on the keys
+        personal.save_own(t.board.saved[0], 5, 180, False, t.FOLDER / "KeyboardLights")
         t.board.colors, t.board.effect = [(n, 255, 255) for n in range(108)], 0x17
     p = t.Program(port)
     STORIES[name](p, t)

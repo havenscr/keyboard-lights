@@ -26,6 +26,7 @@ import bisect
 import colorsys
 import ctypes
 import functools
+import http.client
 import itertools
 import json
 import math
@@ -37,7 +38,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 import uuid
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
@@ -808,7 +808,7 @@ def blast(age, under, paint):
     for key, color in zip(MID, under):
         since = age - reach((2, 14), key) / 13
         if since > 0:
-            color = mix(color, mix(paint, (paint[0] + 35, paint[1] * 1.14, paint[2]), since), math.exp(-2.6 * since))
+            color = mix(color, mix(paint, (paint[0] + 35, min(255, paint[1] * 1.14), paint[2]), since), math.exp(-2.6 * since))
         out.append(mix(color, (30, 40, 255), 1 - abs(since) / 0.12))
     return out
 
@@ -1064,14 +1064,15 @@ def frame(name, t, bright, palette="synthwave", chosen={}):
 # Not in Documents: Windows ransomware protection blocks a background Python there.
 SETTINGS = personal.FOLDER / "settings.json"
 state = {"look": "a", "palette": "synthwave", "bright": 1.0, "speed": 1.0, "depth": 1, "tone": 50, "eggs_on": True, "eggs": {n: True for n in EGGS},
-         "opts": {}, "music": "rings", "playing": False, "home": 0, "board": 0, "paused": False, "listen": True, "listening": False, "note": "", "problem": "", "quiet": False, "unsaved": "", "battery": None, "cable": False, "frame": MINE,
+         "opts": {}, "music": "rings", "playing": False, "home": None, "board": 0, "paused": False, "listen": True, "listening": False, "note": "", "problem": "", "quiet": False, "unsaved": "", "battery": None, "cable": False, "frame": MINE,
          "themes": {}, "mix": None, "scenes": {}, "paint": {}, "stamp": 0,
          "each": {}}  # brightness, speed, color depth and dark to light of every look you used
 lock = threading.Lock()
 music = Music()
 sent_at = -99.0  # when another program, such as Ridgeline, last sent its sound here
 mine = personal.load_keys(Path("nowhere"))  # what is on your keys; main() reads the real one
-own_effect = None  # the effect the keyboard was on before; None: its colors and effect were never read
+own_effect = None  # the effect the keyboard was on before; None: its own lights were never read
+own_back = False   # True: the keyboard shows its own lights for sure, so they may be read again
 picked = threading.Event()  # a look, theme or scene was chosen: leave any built-in effect of the keyboard
 wake = threading.Event()  # a beat arrived: draw now, not at the next frame
 undo = []  # the painted keys before each of the last 20 strokes
@@ -1106,8 +1107,6 @@ def valid(ask):
         if value is not None:
             mine[key] = valid_option(name, key, value)
         new["opts"] = {**state["opts"], name: mine}
-    if "home" in ask:
-        new["home"] = min(255, max(0, int(ask["home"])))
     if "paused" in ask:
         new["paused"] = ask["paused"] is True
     if "listen" in ask:
@@ -1131,7 +1130,7 @@ def valid_sound(ask):
 
 HEX = re.compile("#[0-9a-fA-F]{6}")
 NUMBERS = ("bright", "speed", "depth", "tone")
-KEEP = ("look", "palette", *NUMBERS, "eggs_on", "eggs", "opts", "music", "home", "themes", "mix", "scenes", "paint", "each", "listen")
+KEEP = ("look", "palette", *NUMBERS, "eggs_on", "eggs", "opts", "music", "themes", "mix", "scenes", "paint", "each", "listen")
 MOST = 12  # own themes, and scenes
 
 
@@ -1183,11 +1182,12 @@ def use_paint():
     state["stamp"] += 1
 
 
-def use_own(colors, effect):
-    """The colors and the effect that belong to this keyboard. Call it with the lock held."""
-    global MINE, own_effect
-    MINE, own_effect = [tuple(c) for c in colors], effect
+def use_own(colors, effect, bright, back):
+    """The lights that belong to this keyboard. Call it with the lock held."""
+    global MINE, own_effect, own_back
+    MINE, own_effect, own_back, state["home"] = [tuple(c) for c in colors], effect, back, bright
     keyboard.seen_effects.add(effect)
+    keyboard.seen_levels.add(bright)
     use_paint()
 
 
@@ -1342,16 +1342,36 @@ def load():
             state["unsaved"] = frozen
 
 
+to_save = threading.Event()
+
+
 def save():
-    """Write a new file, then swap it in, so a crash cannot leave half a file. Call it with the lock held."""
+    """Your choices go to the disk a moment later, so the lights never wait for it."""
+    to_save.set()
+
+
+def keep_saving():
+    """A slider that moves makes many changes: they are written together."""
+    last = False
+    while not last:
+        to_save.wait()
+        to_save.clear()
+        last = stop.wait(0.3)
+        write_settings()
+
+
+def write_settings():
+    """Write a new file, then swap it in, so a crash cannot leave half a file. Call it without the lock."""
     if frozen:
         state["unsaved"] = frozen
         return
+    with lock:
+        text = json.dumps({k: state[k] for k in KEEP})
     new = SETTINGS.with_name("settings.new.json")
     try:
         SETTINGS.parent.mkdir(exist_ok=True)
         with new.open("w", encoding="utf-8") as f:
-            json.dump({k: state[k] for k in KEEP}, f)
+            f.write(text)
             f.flush()
             os.fsync(f.fileno())  # on the disk before the swap, so a power cut cannot leave an empty file
         for again in (0.02, 0.05, None):  # a virus scanner may hold the old file for a moment
@@ -1484,14 +1504,23 @@ def connect():
     return Air()
 
 
-def learn(kb, given_back):
-    """Read the keyboard's own colors and effect: the first time, and after a pause, when you may have changed them in
-    Launcher. At any other time the keyboard may still show a picture of this program, so nothing is taken over."""
-    colors, effect = kb.get_colors(), kb.get_effect()
-    if own_effect is None or given_back and (colors, effect) != (MINE, own_effect):
-        personal.save_own(colors, effect, SETTINGS.parent)
-        with lock:
-            use_own(colors, effect)
+def keep_own(colors, effect, bright, back):
+    personal.save_own(colors, effect, bright, back, SETTINGS.parent)
+    with lock:
+        use_own(colors, effect, bright, back)
+
+
+def take_over(kb):
+    """Before the first change. The keyboard's own lights are read the first time, and whenever they were back for sure,
+    because you may have changed them in Launcher or with the Fn keys. At any other time the keyboard may still show
+    a picture of this program, so nothing is taken over."""
+    if own_effect is not None and not own_back:
+        return
+    own = (MINE, own_effect, state["home"]) if isinstance(kb, Air) else (kb.get_colors(), kb.get_effect(), kb.get_board())
+    try:
+        keep_own(*own, False)
+    except OSError as e:
+        raise WrongKeyboard(f"Your own colors could not be saved on this PC, so nothing was changed on the keyboard. ({type(e).__name__})")
 
 
 def give_back(kb):
@@ -1501,7 +1530,32 @@ def give_back(kb):
     for _ in range(2 if isinstance(kb, Air) else 1):
         send(kb, [None] * LIGHTS, MINE)
         kb.set_effect(own_effect)
-        kb.set_board(max(10, state["home"] or 255))
+        kb.set_board(state["home"])
+    if not isinstance(kb, Air):
+        try:
+            keep_own(MINE, own_effect, state["home"], True)
+        except OSError:
+            pass  # they are back; the next start just does not read them again
+
+
+def give_back_at_last(kb=None):
+    """The end of the program. Some tries, because Launcher may be talking to the keyboard too."""
+    ends = time.perf_counter() + 4  # Windows waits 5 seconds when it shuts down
+    while time.perf_counter() < ends:
+        try:
+            kb = kb or connect()
+            give_back(kb)
+            print("Your own colors were sent." if isinstance(kb, Air) else "Your own colors are back." if kb.get_colors() == MINE else "Colors differ. Unplug and replug.")
+            break
+        except WrongKeyboard:  # no keyboard to give them to
+            break
+        except (Exception, SystemExit):
+            if kb:
+                kb.close()
+            kb = None
+            time.sleep(0.3)
+    if kb:
+        kb.close()
 
 
 def heard(bands, beat=None):
@@ -1539,11 +1593,13 @@ def next_look():
 
 
 def draw():
-    kb, shown, board, rested, t, last, looked = None, [], 0, False, 0.0, time.perf_counter(), 0.0
+    kb, shown, board, t, last, looked = None, [], 0, 0.0, time.perf_counter(), 0.0
+    changed = own_effect is not None and not own_back  # the keyboard may show a picture of this program
     blended = 0.0  # 0 is the normal look, 1 is the music effect
     effects, typing, mic = Effects(windows_is_down, last), Typing(last), Mic(stop)
+    on_page, no_keys = Effects(lambda key: False, last), {n: False for n in EGGS}  # what the page may show: see below
     keys, steps, own = LastKey(VENDOR), 0, 0  # own: how often to send the per-key color mode
-    ear, given_back = sound.Ear(stop, may_listen, heard), False  # given_back: the pause put your own colors back, for sure
+    ear = sound.Ear(stop, may_listen, heard)
     while not stop.is_set():
         now = time.perf_counter()
         passed = now - last
@@ -1566,17 +1622,20 @@ def draw():
                     colors = dance if blended == 1 else [mix(a, b, blended) for a, b in zip(colors, dance)]
                 level = board_level(state["bright"], state["tone"], blend(breath, 1, blended))
                 if play:
-                    effects.start(play.pop(), now)
+                    name_now = play.pop()
+                    effects.start(name_now, now)
+                    on_page.start(name_now, now)
                 on = {n: state["eggs_on"] and yes for n, yes in state["eggs"].items()}
                 mic.wanted, keys.heat = on["status"], on["typing"]
                 flip = options("status", colors_now, opts)
                 lit = [n for n, yes in (("caps", keys.caps), ("num", keys.num), ("mic", mic.on)) if on["status"] and yes != flip[n + "_off"]]
                 speed = typing.step(keys.typed, now, options("typing", colors_now, opts))
+                # The page and other programs never see which key you press: not the key effects, and not the glow further down.
+                seen = on_page.paint(now, colors, False, no_keys, 0, lit)
                 colors = effects.paint(now, colors, name in STILL and not blended, on, speed if on["typing"] else 0, lit)
+                state["frame"] = scaled(picture([shade(*c, state["tone"]) for c in scaled(seen, 1)], level), 1)
                 colors = [shade(*c, state["tone"]) for c in scaled(colors, 1)]
-                state["frame"] = scaled(picture(colors, level), 1)
                 colors = [(h, s, 255) for h, s, _ in scaled(for_leds(colors, state["depth"]), 1)]
-                # From here on the colors go to the keyboard only. The page and other programs never see the glow.
                 g = options("glow", colors_now, opts)
                 pressed = keys.glow.now(now, g["fade"])
                 if pressed:
@@ -1588,16 +1647,19 @@ def draw():
             keys.glow.now(now, 0)
         try:
             if state["paused"]:
-                if kb:
-                    given_back = False
-                    try:
-                        give_back(kb)
-                        given_back = not isinstance(kb, Air)
-                    finally:
-                        kb.close()
-                        kb, rested = None, True
                 state["problem"] = ""
-                stop.wait(0.3)
+                # Sent over the air, nobody can say it arrived. Once the cable is in, as Launcher needs, make sure.
+                if changed or own_effect is not None and not own_back and cable_is_in():
+                    try:
+                        kb = kb or connect()
+                        give_back(kb)
+                        changed = False
+                    except (Exception, SystemExit) as e:  # try again until it worked
+                        state["problem"] = "Your own colors are not back yet. " + (str(e) if isinstance(e, WrongKeyboard) else "Check the cable, and close Keychron Launcher for a moment.")
+                if kb:
+                    kb.close()
+                    kb = None
+                stop.wait(1 if changed or not own_back else 0.3)
                 continue
             if problem:  # Pause still works above, and the last good picture stays on the keys
                 state["problem"], looked = problem, 0.0
@@ -1607,17 +1669,8 @@ def draw():
                 kb, shown, looked = connect(), [None] * LIGHTS, 0.0
                 picked.set()
                 state["cable"] = not isinstance(kb, Air)  # by cable the keyboard does not tell its battery level
-                if isinstance(kb, Air):
-                    board = None
-                else:
-                    learn(kb, given_back)
-                    given_back = False
-                    board = kb.get_board()
-                if board and (rested or not state["home"]):  # the brightness set in Launcher or with the Fn keys
-                    with lock:
-                        state["home"] = max(10, board)
-                        save()
-                rested = False
+                take_over(kb)
+                changed, board = True, None
             air = isinstance(kb, Air)
             if picked.is_set() and not (air and is_quiet(now, keys)):
                 picked.clear()
@@ -1665,12 +1718,10 @@ def draw():
             stop.wait(1)
         wake.wait(max(0, 1 / (AIR_FPS if isinstance(kb, Air) else FPS) - (time.perf_counter() - now)))
         wake.clear()
-    if kb:
-        try:
-            give_back(kb)
-            print("Your own colors were sent." if isinstance(kb, Air) else "Your own colors are back." if kb.get_colors() == MINE else "Colors differ. Unplug and replug.")
-        finally:
-            kb.close()
+    if changed:
+        give_back_at_last(kb)
+    elif kb:
+        kb.close()
 
 
 class Server(ThreadingHTTPServer):
@@ -1749,6 +1800,8 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")  # no other web page may put this one under its own buttons
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -2076,7 +2129,7 @@ def check_own():
             act({"scene_add": f"S{n}"})
         refused({"scene_add": "one too many"})
         want = json.dumps({k: state[k] for k in KEEP})
-        save()
+        write_settings()
         assert not state["unsaved"]
         reset()
         load()
@@ -2102,7 +2155,7 @@ def check_own():
         reset()
         load()
         assert frozen
-        save()
+        write_settings()
         assert SETTINGS.is_dir() and state["unsaved"] and not SETTINGS.with_name("settings.new.json").exists()
         for bad in ({"themes": 5, "scenes": [1], "paint": "x", "opts": None, "mix": 7}, {"palette": "mix"}, {"themes": {"a": 1}, "scenes": {"b": {}}, "home": None}):
             SETTINGS = Path(folder) / "other.json"
@@ -2260,6 +2313,11 @@ def check_effects():
                 fx = Effects(lambda k: False, 0.0)
                 fx.paint(1000000, MINE, still, {n: n in allowed for n in EGGS})
                 assert fx.egg == ("camera" if still and len(allowed) == 2 and "surprise" in allowed else None), "surprise"
+    for name, egg in EGGS.items():  # strong colors over strong colors: a number above 255 would stop the drawing
+        for i in range(40 if egg[3] else 0):
+            for color in (RED, WHITE, (170, 255, 255)):
+                for under in ([RED] * LIGHTS, [(0, 0, 0)] * LIGHTS):
+                    assert all(0 <= s <= 255 and 0 <= v <= 255 for _, s, v in scaled(egg[3](egg[2] * i / 40, under, color), 1)), name
     # Escape and a light Backspace stay near their own key.
     for step in range(25):
         moved = [i for i, (a, b) in enumerate(zip(escape(step / 30, MINE, RED), MINE)) if scaled([a], 1) != scaled([b], 1)]
@@ -2286,27 +2344,65 @@ def self_check():
     raise SystemExit(1 if bad else 0)
 
 
-def tell_running(path, body=b"{}"):
-    """True when a light program runs on this PC and took the message."""
-    ask = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", body, {"Content-Type": "application/json"} if body else {})
+def ask_running(path, body=None):
+    """The answer of the program on our port: its text, "" when it refused, None when it said nothing in time.
+    Straight to this PC: urllib would ask a proxy, and a company proxy does not know this program."""
+    line = http.client.HTTPConnection("127.0.0.1", PORT, timeout=2)
     try:
-        with urllib.request.urlopen(ask, timeout=2) as answer:
-            return answer.status == 200
+        line.request("POST" if body else "GET", path, body, {"Content-Type": "application/json"} if body else {})
+        answer = line.getresponse()
+        text = answer.read().decode("utf-8", "replace")
+        return text if answer.status == 200 else ""
+    except (ConnectionRefusedError, http.client.HTTPException):
+        return ""
+    except OSError:
+        return None
+    finally:
+        line.close()
+
+
+def is_ours(answer):
+    """Is it Keyboard Lights that answered on /about?"""
+    try:
+        return {"version", "routines", "palettes"} <= json.loads(answer or "0").keys()
+    except (ValueError, AttributeError):
+        return False
+
+
+def port_is_free():
+    try:
+        Server(("127.0.0.1", PORT), Page).server_close()
+        return True
     except OSError:
         return False
 
 
 def quit_running():
-    """Ends the running light program and waits until the keyboard has its own colors back."""
-    if not tell_running("/quit"):
-        return
-    for _ in range(100):
+    """Ends the running light program and waits until the keyboard has its own colors back. False: it still runs."""
+    global mine
+    if port_is_free():
+        mine, own = personal.load_keys(), personal.load_own()
+        if own and not own[-1]:  # it was killed, and its picture may still be on the keys
+            use_own(*own)
+            give_back_at_last()
+        return True
+    about_it = ask_running("/about")
+    if about_it is not None and not is_ours(about_it):
+        return True  # some other program
+    ask_running("/quit", b"{}")
+    for _ in range(150):
         time.sleep(0.1)
-        try:  # the port is free only after the drawing thread is done
-            Server(("127.0.0.1", PORT), Page).server_close()
-            return time.sleep(0.5)  # and its process a moment later, before the installer replaces its files
-        except OSError:
-            pass
+        if port_is_free():  # only after the drawing thread is done
+            time.sleep(0.5)  # and its process ends a moment later, before the installer replaces its files
+            return True
+    return False
+
+
+def say_why(text):
+    """The installed program has no console, so a start that fails must say so in a window."""
+    if sys.stdout is None:
+        ctypes.windll.user32.MessageBoxW(None, text, "Keyboard Lights", 0x10030)  # a warning, in front
+    raise SystemExit(text)
 
 
 def main():
@@ -2317,11 +2413,11 @@ def main():
     if way == "check":
         return self_check()
     if way == "quit":
-        return quit_running()
+        raise SystemExit(0 if quit_running() else 3)  # the installer looks for the 3
     if len(sys.argv) > 1 and way != "open":
         raise SystemExit(__doc__)
     page = f"http://127.0.0.1:{PORT}/"
-    if way == "open" and tell_running("/state", None):
+    if way == "open" and is_ours(ask_running("/about")):
         return webbrowser.open(page)
     first = not SETTINGS.exists()
     load()
@@ -2338,9 +2434,20 @@ def main():
     try:
         server = Server(("127.0.0.1", PORT), Page)
     except OSError:
-        raise SystemExit(f"Already running. Open {page}")
-    worker = threading.Thread(target=draw)
+        text = f"Another program on this PC uses port {PORT}, so Keyboard Lights cannot start. End that program, then try again."
+        if way == "open":
+            say_why(text)
+        raise SystemExit(f"Already running. Open {page}" if is_ours(ask_running("/about")) else text)
+    worker, saver = threading.Thread(target=draw), threading.Thread(target=keep_saving)
+
+    def end():
+        stop.set()
+        wake.set()
+        worker.join(4.5)
+
+    lastkey.at_end = end
     worker.start()
+    saver.start()
     if way == "open":
         webbrowser.open(page)
     elif sys.stdout:  # pythonw has none
@@ -2352,9 +2459,16 @@ def main():
     finally:
         stop.set()
         wake.set()
+        to_save.set()
         worker.join()
+        saver.join()
         server.server_close()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        if sys.argv[1:] == ["open"] and sys.stdout is None:
+            say_why(f"Keyboard Lights could not start. ({type(e).__name__}: {e})")
+        raise

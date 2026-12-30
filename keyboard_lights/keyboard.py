@@ -19,6 +19,7 @@ PER_KEY = 0x17            # the effect number of Keychron's "every key its own c
 FIXED = {bytes(m) for m in ([0x01], [0x08, 3, 1], [0x08, 3, 2], [0xA8, 1], [0xA8, 5], [0xA8, 7],
                             [0xC0])}  # battery question, only for firmware that knows it (docs/PROTOCOL.md)
 seen_effects = set()      # effect numbers the keyboard itself reported: only these may be set again
+seen_levels = set()       # and the brightness levels it reported
 
 
 class Refused(Exception):
@@ -38,8 +39,8 @@ def check(message):
     m = bytes(message)
     if m in FIXED:
         return m.ljust(SIZE, b"\0")
-    # Whole-board brightness, not saved. Below 10 it could look dead.
-    if len(m) == 4 and m[:3] == bytes([0x07, 3, 1]) and m[3] >= 10:
+    # Whole-board brightness, not saved. Below 10 it could look dead, so that needs an owner who had it that dark.
+    if len(m) == 4 and m[:3] == bytes([0x07, 3, 1]) and (m[3] >= 10 or m[3] in seen_levels):
         return m.ljust(SIZE, b"\0")
     # The per-key color effect, or the one the keyboard was on before. Not saved.
     if len(m) == 4 and m[:3] == bytes([0x07, 3, 2]) and (m[3] == PER_KEY or m[3] in seen_effects):
@@ -54,8 +55,9 @@ def self_check():
     good = [[1], [0xC0], [8, 3, 1], [8, 3, 2], [0xA8, 1], [0xA8, 5], [0xA8, 7],
             [0xA8, 9, 0, 9], [0xA8, 9, 99, 9], [0xA8, 9, 107, 1],
             [7, 3, 1, 10], [7, 3, 1, 255], [7, 3, 2, PER_KEY], [0xA8, 10, 0, 1, 1, 2, 3], [0xA8, 10, 99, 9] + [255] * 27]
-    kept = set(seen_effects)
+    kept = set(seen_effects), set(seen_levels)
     seen_effects.clear()
+    seen_levels.clear()
     for m in good:
         assert len(check(m)) == SIZE
     allowed = {bytes(m) for m in good}
@@ -81,14 +83,17 @@ def self_check():
         else:
             raise AssertionError("let through: " + bytes(m).hex(" "))
     seen_effects.add(5)
-    assert check([7, 3, 2, 5]), "the effect the keyboard reported must be allowed again"
-    try:
-        check([7, 3, 2, 6])
-        raise AssertionError("an effect the keyboard never reported was let through")
-    except Refused:
-        pass
-    seen_effects.clear()
-    seen_effects.update(kept)
+    seen_levels.add(0)
+    assert check([7, 3, 2, 5]) and check([7, 3, 1, 0]), "what the keyboard reported must be allowed again"
+    for m in ([7, 3, 2, 6], [7, 3, 1, 1]):
+        try:
+            check(m)
+        except Refused:
+            continue
+        raise AssertionError("a value the keyboard never reported was let through")
+    for seen, was in zip((seen_effects, seen_levels), kept):
+        seen.clear()
+        seen.update(was)
     print(f"messages OK: {len(good)} allowed, {refused} refused, none that saves")
 
 
@@ -150,7 +155,9 @@ class Keyboard:
         return colors
 
     def get_board(self):
-        return self.ask([0x08, 3, 1])[3]
+        level = self.ask([0x08, 3, 1])[3]
+        seen_levels.add(level)
+        return level
 
     def set_board(self, value):
         self.ask([0x07, 3, 1, value])

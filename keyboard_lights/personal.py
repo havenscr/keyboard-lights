@@ -1,7 +1,8 @@
 """What belongs to one person's keyboard, kept in %LOCALAPPDATA%\\KeyboardLights and never in this project.
 
-own-lights.json   the colors and the effect the keyboard had before this program first changed them. They go back on
-                  pause and exit. The program writes this file itself.
+own-lights.json   the colors, effect and brightness the keyboard had before this program changed them. They go back on
+                  pause and exit. "back" is true while the keyboard shows them for sure: then the next start reads the
+                  keyboard again, because you may have changed them since. The program writes this file itself.
 my-keys.json      optional, written by hand: what you put on your keys in Keychron Launcher (docs/MY-KEYS.md).
 """
 import json
@@ -16,16 +17,16 @@ MEDIA = {"previous": 0xB6, "play": 0xCD, "next": 0xB5}
 
 
 def valid_own(saved):
-    colors, effect = saved["colors"], saved["effect"]
+    colors, effect, bright = saved["colors"], saved["effect"], saved["bright"]
     if len(colors) != len(NAMES) or not all(len(c) == 3 and all(type(v) is int and 0 <= v <= 255 for v in c) for c in colors):
         raise ValueError("colors")
-    if type(effect) is not int or not 0 <= effect <= 255:
-        raise ValueError("effect")
-    return [tuple(c) for c in colors], effect
+    if not all(type(v) is int and 0 <= v <= 255 for v in (effect, bright)):
+        raise ValueError("effect or brightness")
+    return [tuple(c) for c in colors], effect, bright, saved["back"] is True
 
 
 def load_own(folder=FOLDER):
-    """(colors, effect), or None when they were never read. A damaged file is kept aside."""
+    """(colors, effect, brightness, back), or None when they were never read. A damaged file is kept aside."""
     path = folder / OWN
     try:
         return valid_own(json.loads(path.read_text(encoding="utf-8")))
@@ -36,10 +37,13 @@ def load_own(folder=FOLDER):
         return None
 
 
-def save_own(colors, effect, folder=FOLDER):
+def save_own(colors, effect, bright, back, folder=FOLDER):
     folder.mkdir(parents=True, exist_ok=True)
     new = folder / "own-lights.new.json"
-    new.write_text(json.dumps({"effect": effect, "colors": colors}), encoding="utf-8")
+    with new.open("w", encoding="utf-8") as f:
+        json.dump({"back": back, "effect": effect, "bright": bright, "colors": colors}, f)
+        f.flush()
+        os.fsync(f.fileno())  # on the disk before the swap, so a power cut cannot leave an empty file
     os.replace(new, folder / OWN)
 
 
@@ -55,7 +59,7 @@ def load_keys(folder=FOLDER):
         return {**out, "problem": f"{MINE} could not be read, so your own keys are not used. ({type(e).__name__})"}
 
     def light(key):
-        n = light_named(int(key) if str(key).isdecimal() and int(key) > 9 else key)
+        n = light_named(int(key) if str(key).isdecimal() and int(key) > 9 else key) if isinstance(key, (str, int)) else None
         if n is None:
             bad.append(str(key)[:20])
         return n
@@ -70,7 +74,7 @@ def load_keys(folder=FOLDER):
         elif lights == [None]:
             bad.append(str(key)[:20])
     for key, what in parts["media"].items():
-        if (n := light(key)) is not None and what in MEDIA:
+        if (n := light(key)) is not None and isinstance(what, str) and what in MEDIA:
             out["media"][MEDIA[what]] = n
         elif n is not None:
             bad.append(str(what)[:20])
@@ -86,15 +90,16 @@ def self_check():
         folder = Path(folder)
         assert load_own(folder) is None and load_keys(folder)["names"] == NAMES and not load_keys(folder)["radio"]
         colors = [(n, 200, 255) for n in range(108)]
-        save_own(colors, 5, folder)
-        assert load_own(folder) == (colors, 5)
+        for own in ((colors, 5, 0, True), (colors, 5, 180, False)):
+            save_own(*own, folder)
+            assert load_own(folder) == own
         (folder / OWN).write_text('{"colors": [[1, 2]], "effect": 5}', encoding="utf-8")
         assert load_own(folder) is None and (folder / "own-lights.bad.json").exists() and not (folder / OWN).exists()
-        (folder / MINE).write_text(json.dumps({"names": {"○": "Dictate", "nope": "x"}, "sends": {"Ins": ["Ctrl", "Shift", "V"], "Voice": "K"},
-                                               "media": {"△": "previous", "□": "louder"}, "radio": True}), encoding="utf-8")
+        (folder / MINE).write_text(json.dumps({"names": {"○": "Dictate", "nope": "x"}, "sends": {"Ins": ["Ctrl", "Shift", "V"], "Voice": "K", "A": [["Ctrl"], "V"]},
+                                               "media": {"△": "previous", "□": "louder", "✕": ["next"]}, "radio": True}), encoding="utf-8")
         got = load_keys(folder)
         assert got["names"][16] == "Dictate" and got["sends"] == {34: [95, 78, 82]} and got["media"] == {0xB6: 17} and got["radio"]
-        assert all(w in got["problem"] for w in ("nope", "Voice", "louder"))
+        assert all(w in got["problem"] for w in ("nope", "Voice", "louder", "next"))
         for text in ("{", "[1]", '{"names": 5}'):
             (folder / MINE).write_text(text, encoding="utf-8")
             assert load_keys(folder)["names"] == NAMES and load_keys(folder)["problem"], text

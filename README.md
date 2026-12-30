@@ -9,41 +9,41 @@ Keyboard Lights is a free Windows app for the **Keychron V6 Ultra Hybrid**. It g
 ## Moving looks
 
 <table align="left"><tr><td>
-<img src="docs/readme/look-sunset.webp" width="400" alt="Rows of purple, pink and orange with a cyan line that rolls down"><br>
+<img src="docs/readme/look-sunset.webp" width="380" alt="Rows of purple, pink and orange with a cyan line that rolls down"><br>
 <b>Sunset grid.</b> Grid lines roll toward you<br>under a dark sky.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/look-rain.webp" width="400" alt="Yellow and cyan streaks fall over a blue keyboard"><br>
+<img src="docs/readme/look-rain.webp" width="380" alt="Yellow and cyan streaks fall over a blue keyboard"><br>
 <b>Pixel rain.</b> Bright pixels fall<br>over a soft glow.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/look-campfire.webp" width="400" alt="Orange flames flicker up from the bottom row into purple"><br>
+<img src="docs/readme/look-campfire.webp" width="380" alt="Orange flames flicker up from the bottom row into purple"><br>
 <b>Campfire.</b> Flames rise from<br>the bottom row.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/look-waves.webp" width="400" alt="Blue swells with white foam roll to the right"><br>
+<img src="docs/readme/look-waves.webp" width="380" alt="Blue swells with white foam roll to the right"><br>
 <b>Ocean waves.</b> Swells roll by,<br>with foam on top.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/look-arcade.webp" width="400" alt="A yellow key eats a row of orange dots, with colored ghosts behind it"><br>
+<img src="docs/readme/look-arcade.webp" width="380" alt="A yellow key eats a row of orange dots, with colored ghosts behind it"><br>
 <b>Arcade chase.</b> A yellow muncher eats the dots,<br>three ghosts behind.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/look-storm.webp" width="400" alt="A white bolt strikes through dark blue clouds"><br>
+<img src="docs/readme/look-storm.webp" width="380" alt="A white bolt strikes through dark blue clouds"><br>
 <b>Thunderstorm.</b> Dark clouds drift,<br>and now and then a bolt.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/look-ripple.webp" width="400" alt="Golden rings spread over a blue keyboard"><br>
+<img src="docs/readme/look-ripple.webp" width="380" alt="Golden rings spread over a blue keyboard"><br>
 <b>Neon ripple.</b> Rings spread out<br>from a new spot.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/look-lamp.webp" width="400" alt="Yellow and pink blobs rise and melt together"><br>
+<img src="docs/readme/look-lamp.webp" width="380" alt="Yellow and pink blobs rise and melt together"><br>
 <b>Lava lamp.</b> Slow blobs rise,<br>sink and melt together.
 </td></tr></table>
 <br clear="all">
@@ -53,41 +53,41 @@ There are eleven moving looks and six still ones, in twelve color themes. Make y
 ## It hears your music
 
 <table align="left"><tr><td>
-<img src="docs/readme/music-rings.webp" width="400" alt="Pink rings burst over a purple keyboard"><br>
+<img src="docs/readme/music-rings.webp" width="380" alt="Pink rings burst over a purple keyboard"><br>
 <b>Rings.</b> Kick bursts a big ring, snare<br>a small one, highs spark.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/music-shapes.webp" width="400" alt="A cyan circle, a yellow X and an orange line of ripples"><br>
+<img src="docs/readme/music-shapes.webp" width="380" alt="A cyan circle, a yellow X and an orange line of ripples"><br>
 <b>Shapes.</b> Kick is a circle, snare an X,<br>highs ripple along the top.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/music-fireworks.webp" width="400" alt="A rocket bursts into an orange ring"><br>
+<img src="docs/readme/music-fireworks.webp" width="380" alt="A rocket bursts into an orange ring"><br>
 <b>Fireworks.</b> A kick sends up a rocket,<br>highs glitter.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/music-floor.webp" width="400" alt="Big colored tiles that change with the beat"><br>
+<img src="docs/readme/music-floor.webp" width="380" alt="Big colored tiles that change with the beat"><br>
 <b>Dance floor.</b> Big tiles change color<br>on every kick.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/music-river.webp" width="400" alt="Green and blue waves flow from right to left"><br>
+<img src="docs/readme/music-river.webp" width="380" alt="Green and blue waves flow from right to left"><br>
 <b>Sound river.</b> The last seconds of sound<br>flow by.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/music-bars.webp" width="400" alt="A green sound meter, high on the left and low on the right"><br>
+<img src="docs/readme/music-bars.webp" width="380" alt="A green sound meter, high on the left and low on the right"><br>
 <b>Bars.</b> A sound meter. Bass left,<br>highs right.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/music-flood.webp" width="400" alt="A golden flood fills the keyboard from one side"><br>
+<img src="docs/readme/music-flood.webp" width="380" alt="A golden flood fills the keyboard from one side"><br>
 <b>Flood.</b> A kick floods the board<br>in a new color.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/music-muncher.webp" width="400" alt="The arcade chase, with white dots that flash on the highs"><br>
+<img src="docs/readme/music-muncher.webp" width="380" alt="The arcade chase, with white dots that flash on the highs"><br>
 <b>Muncher.</b> The arcade chase, at the<br>speed of the music.
 </td></tr></table>
 <br clear="all">
@@ -97,21 +97,21 @@ Play a song in any app and the keys take over. Drum pads is the ninth effect. It
 ## The keys answer
 
 <table align="left"><tr><td>
-<img src="docs/readme/key-glow.webp" width="400" alt="Pressed keys flash white, turn pink and fade"><br>
+<img src="docs/readme/key-glow.webp" width="380" alt="Pressed keys flash white, turn pink and fade"><br>
 <b>Key glow.</b> Every key you press lights up<br>and fades.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/key-blast.webp" width="400" alt="A yellow and pink shock wave runs over the keyboard from the Delete key"><br>
+<img src="docs/readme/key-blast.webp" width="380" alt="A yellow and pink shock wave runs over the keyboard from the Delete key"><br>
 <b>Delete blast.</b> Ctrl+Delete sends<br>a shock wave.
 </td></tr></table>
 <br clear="all">
 
 <table align="left"><tr><td>
-<img src="docs/readme/key-escape.webp" width="400" alt="A red ring grows from the Escape key"><br>
+<img src="docs/readme/key-escape.webp" width="380" alt="A red ring grows from the Escape key"><br>
 <b>Escape ring.</b> One red ring from<br>the Escape key.
 </td></tr></table>
 <table align="left"><tr><td>
-<img src="docs/readme/key-typing.webp" width="400" alt="The whole keyboard turns from blue to red and back"><br>
+<img src="docs/readme/key-typing.webp" width="380" alt="The whole keyboard turns from blue to red and back"><br>
 <b>Typing heat.</b> The board warms up while<br>you keep typing.
 </td></tr></table>
 <br clear="all">

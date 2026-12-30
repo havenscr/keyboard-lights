@@ -29,7 +29,7 @@ Start-Process $Matches[1] $Matches[2]
 Wait-For { State } 'it does not start after an update'
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru -Wait
-Wait-For { -not (Test-Path "$app\program") -and -not (Test-Path "$app\python") } 'files are left behind'
+Wait-For { -not (Test-Path $app) } 'files are left behind'
 if (State) { throw 'it still runs after it was removed' }
 if ((Get-ItemProperty $run).'Keyboard Lights') { throw 'the start at sign-in is left behind' }
 Write-Host 'setup OK: installs, starts, updates while running, and leaves nothing running or starting behind'

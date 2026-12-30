@@ -22,6 +22,7 @@ class Board:
     """What the keyboard holds in its working memory, and what it has saved."""
 
     def __init__(self, effect=5, lights=108):
+        self.garble = 0  # so many answers are not what was asked for, as when Launcher talks to it too
         self.saved = [((n * 7) % 256, 200, 255) for n in range(108)], effect, 180
         self.lights, self.plugged, self.messages, self.bad = lights, True, [], []
         self.power()
@@ -76,7 +77,9 @@ class Device:
             return -1
         if len(m) != 33:
             board.bad.append(f"{len(m)} bytes")
-        self.replies.append(board.answer(bytes(m[1:])))
+        answer = board.answer(bytes(m[1:]))
+        board.garble, wrong = max(0, board.garble - 1), board.garble > 0
+        self.replies.append(bytes(32) if wrong else answer)
         return 33
 
     def read(self, _, __=0):

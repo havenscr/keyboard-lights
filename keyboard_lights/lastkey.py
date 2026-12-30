@@ -19,6 +19,7 @@ import time
 from ctypes import wintypes as w
 
 WM_HOTKEY, VK_F17, NO_REPEAT = 0x0312, 0x80, 0x4000
+WM_ENDSESSION = 0x0016
 WM_INPUT, WM_TIMER, INPUTSINK, WHOLE, HEADER, NAME = 0x00FF, 0x0113, 0x100, 0x10000003, 0x10000005, 0x20000007
 KEYBOARD, UP, E0, E1 = 1, 1, 2, 4
 
@@ -64,6 +65,9 @@ u.RegisterRawInputDevices.argtypes = (ctypes.POINTER(Device), w.UINT, w.UINT)
 u.GetMessageW.argtypes = (ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT)
 u.RegisterHotKey.argtypes = (w.HWND, ctypes.c_int, w.UINT, w.UINT)
 u.SetTimer.argtypes = (w.HWND, ctypes.c_size_t, w.UINT, w.LPVOID)
+
+
+at_end = None  # called when Windows shuts down, restarts or signs out
 
 
 def set_keys(sends, media):
@@ -172,6 +176,8 @@ class LastKey:
                         self.glow.press(light, self.at, down)
         elif message == WM_HOTKEY:
             self.steps += 1
+        elif message == WM_ENDSESSION and wparam and at_end:
+            at_end()  # Windows waits up to 5 seconds for this
         elif message == WM_TIMER:
             self.caps, self.num = bool(u.GetKeyState(0x14) & 1), bool(u.GetKeyState(0x90) & 1)
         return u.DefWindowProcW(window, message, wparam, lparam)
@@ -179,7 +185,8 @@ class LastKey:
     def listen(self):
         proc = PROC(self.heard)
         kind = Class(proc=proc, name="KeyboardLightsLastKey")
-        window = u.RegisterClassW(ctypes.byref(kind)) and u.CreateWindowExW(0, kind.name, None, 0, 0, 0, 0, 0, w.HWND(-3), None, None, None)
+        # Never shown. Not a message-only window: those are not told that Windows shuts down.
+        window = u.RegisterClassW(ctypes.byref(kind)) and u.CreateWindowExW(0, kind.name, None, 0, 0, 0, 0, 0, None, None, None, None)
         if window:  # keys, then the knob and media keys
             both = (Device * 2)(Device(1, 6, INPUTSINK, window), Device(12, 1, INPUTSINK, window))
             self.working = bool(u.RegisterRawInputDevices(both, 2, ctypes.sizeof(Device)))
@@ -192,7 +199,25 @@ class LastKey:
         self.working = False
 
 
+def check_end():
+    """Windows tells every top-level window that it shuts down. Ours must be one, and must act on it."""
+    global at_end
+    told, at_end = [], lambda: told.append(True)
+    k = LastKey(0)  # 0: no keyboard on this PC is looked at
+    assert k.ready.wait(5) and k.window, "no window"
+    u.GetAncestor.restype = u.GetDesktopWindow.restype = w.HWND
+    u.GetAncestor.argtypes = (w.HWND, w.UINT)
+    assert u.GetAncestor(k.window, 1) == u.GetDesktopWindow(), "this window is not told that Windows shuts down"
+    u.SendMessageW.argtypes = (w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+    u.SendMessageW(k.window, WM_ENDSESSION, 0, 0)
+    assert not told, "the shutdown was called off"
+    u.SendMessageW(k.window, WM_ENDSESSION, 1, 0)
+    assert told, "the lights would not go back when Windows shuts down"
+    at_end = None
+
+
 def self_check():
+    check_end()
     INSERT, PLAY, kept = 34, 18, (dict(CHORDS), dict(MEDIA))
     set_keys({INSERT: [CTRL, SHIFT, LIGHT[0x2F, False]]}, {0xCD: PLAY})
     assert len(SCAN) == 108 and len(LIGHT) == 108 - SCAN.count("-"), "two keys share a code"

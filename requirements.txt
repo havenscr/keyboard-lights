@@ -1,0 +1,4 @@
+hidapi==0.16.0 \
+    --hash=sha256:085d347725edbadc265db833615ffcddb619f2d702b544e530af3b0df08c770c
+numpy==2.6.0 \
+    --hash=sha256:7fb5108428ca11eee17d8323ffaa75a9e3b27dcf5a24d59195eaecbbc7a7a6a3

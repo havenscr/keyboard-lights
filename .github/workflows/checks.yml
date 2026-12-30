@@ -1,0 +1,59 @@
+# Every pull request and main: the program's own checks, the whole program on a pretend keyboard, and a setup file
+# that is installed, started, updated and removed on the build machine.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    name: program
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries
+        run: python -m pip install --quiet numpy
+      - name: The program's own checks
+        run: python keyboard_lights/lights.py check
+      - name: The whole program on a pretend keyboard
+        run: python tests/test_program.py
+      - name: Music effects against the test song
+        run: python tests/test_music.py
+
+  setup:
+    name: setup
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the setup file
+        run: python installer/build.py
+      - name: Install it, try it, remove it
+        shell: pwsh
+        run: ./installer/try-setup.ps1 -Setup (Get-Item build/*-setup.exe).FullName
+      - name: Keep the setup file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup
+          path: build/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7

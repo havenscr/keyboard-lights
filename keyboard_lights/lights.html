@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard lights</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314122b'/%3E%3Crect x='3' y='3.5' width='7.5' height='7' rx='2' fill='%238a4dff'/%3E%3Crect x='12.25' y='3.5' width='7.5' height='7' rx='2' fill='%23d23dff'/%3E%3Crect x='21.5' y='3.5' width='7.5' height='7' rx='2' fill='%23ff3dc8'/%3E%3Crect x='3' y='12.5' width='7.5' height='7' rx='2' fill='%233d8bff'/%3E%3Crect x='12.25' y='12.5' width='7.5' height='7' rx='2' fill='%238a6bff'/%3E%3Crect x='21.5' y='12.5' width='7.5' height='7' rx='2' fill='%23d25cff'/%3E%3Crect x='3' y='21.5' width='26' height='7' rx='2' fill='%2319e3ff'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#101218;--card:#191c25;--raise:#222633;--line:#2d3240;--text:#eef0f6;--soft:#a5adbf;--a:#35e6ea;--on:#14323a}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 "Segoe UI",system-ui,sans-serif}
+h1{font-size:19px;font-weight:600;margin:0}
+h2{font-size:16px;font-weight:600;margin:0}
+h3{font-size:14px;font-weight:600;color:var(--soft);margin:0}
+p{margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+[hidden]{display:none!important}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.soft{color:var(--soft);font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--raise);border-color:var(--soft)}
+.btn.small{padding:3px 9px;font-size:14px;color:var(--soft)}
+.btn.small svg{width:16px;height:16px}
+.btn[aria-pressed=true]{background:#ffc857;border-color:#ffc857;color:#1a1405}
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;height:56px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+.top .now{margin-right:auto;color:var(--soft);padding-left:14px;border-left:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .logo{width:26px;height:26px;flex:none}
+#paused u{text-decoration:none}
+#problem{background:#4a2230;padding:10px 20px}
+/* the keyboard */
+.stage{background:#07080b;border:1px solid var(--line);border-radius:14px;padding:16px}
+#board{display:block;width:100%;height:auto;overflow:visible}
+#board text{font-size:.3px;text-anchor:middle;dominant-baseline:central;font-weight:600;pointer-events:none}
+/* panels */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.head h2{display:flex;align-items:center;gap:9px}
+.head h2 svg{color:var(--a)}
+/* sliders */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--a) var(--p),#3a4050 var(--p))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#3a4050}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--a)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 4px #000a}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 4px #000a}
+input[type=color]{width:52px;height:28px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer;overflow:hidden}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch,input[type=color]::-moz-color-swatch{border:0}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:38px;height:22px;margin:0;border-radius:11px;background:#3a4050;position:relative;cursor:pointer;flex:none;transition:background .15s}
+input[type=checkbox]::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+input[type=checkbox]:checked{background:#12a5ab}
+input[type=checkbox]:checked::after{transform:translateX(16px)}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;min-height:30px}
+.row input[type=range]{grid-column:1/-1}
+.row output{color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+.row .name{display:flex;align-items:center;gap:8px}
+.row .name svg{color:var(--soft);width:18px;height:18px}
+.whole{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 28px}
+.whole small{grid-column:1/-1;color:var(--soft);font-size:13px}
+.opts{display:grid;gap:14px}
+/* looks */
+.group{display:grid;gap:8px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.look{display:grid;gap:7px;text-align:left;background:var(--raise);border:2px solid transparent;border-radius:11px;padding:8px;cursor:pointer;min-width:0;align-content:start}
+.look:hover{border-color:#4a5165}
+.look[aria-pressed=true]{border-color:var(--a);background:var(--on)}
+.look b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.look canvas{width:100%;aspect-ratio:22.65/6.25;border-radius:5px;background:#07080b}
+.look b{padding:0 2px}
+/* colors */
+.sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.set{background:var(--raise);border:2px solid transparent;border-radius:11px;padding:8px;cursor:pointer;text-align:left;display:grid;gap:7px;min-width:0}
+.set:hover{border-color:#4a5165}
+.set[aria-pressed=true]{border-color:var(--a);background:var(--on)}
+.set span{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set i{display:flex;height:22px;border-radius:6px;overflow:hidden}
+.set i u{flex:1}
+/* key effects */
+#eggs{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(260px,30%),1fr));gap:10px}
+#eggs.off{opacity:.45}
+.egg{background:var(--raise);border-radius:11px;padding:12px;display:grid;gap:9px;grid-template-rows:auto 1fr auto}
+.egg .title{display:flex;align-items:center;gap:9px;cursor:pointer}
+.egg .title svg{color:var(--soft)}
+.egg .title b{font-weight:600;flex:1}
+.egg .tune{display:flex;align-items:center;gap:10px;min-height:32px}
+.egg .tune input[type=range]{flex:1;min-width:60px}
+.egg .tune .btn{margin-left:auto}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;color:var(--soft);font-size:14px}
+.mini{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);flex:1 1 150px;white-space:nowrap}
+.mini:has([type=color]){flex:none}
+.egg .tune{flex-wrap:wrap}
+.egg .mini input[type=color]{width:34px}
+/* scenes, own themes, painting, battery */
+.top h1{white-space:nowrap;flex:none}
+.scenes,.scenes .list{display:flex;gap:6px;align-items:center;min-width:0}
+.scenes .list{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#3a4050 transparent;padding:3px}
+.scenes .list:empty{display:none}
+.opts>.btn{justify-self:start}
+.scenes .btn{padding:5px 12px;flex:none}
+.scenes .btn[aria-pressed=true]{background:var(--on);border-color:var(--a);color:var(--text)}
+.wide .top .now{margin-right:0}
+.wide .scenes{margin-right:auto}
+.pill{border:0;background:var(--raise);border-radius:20px;padding:6px 13px;flex:none}
+.pill svg{color:#5fd68a}.pill.low svg{color:#ff5d6c}
+.pop{margin:0;inset:auto;position:fixed;width:min(320px,calc(100vw - 20px));background:var(--card);color:var(--text);border:1px solid #4a5165;border-radius:12px;padding:14px;box-shadow:0 14px 44px #000c}
+.pop:popover-open{display:grid;gap:12px}
+.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.line>.grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.txt{font:inherit;color:var(--text);background:#0c0e13;border:1px solid #4a5165;border-radius:8px;padding:6px 10px;flex:1;min-width:0;width:100%}
+.btn.go{background:#0e7f84;border-color:#0e7f84;color:#fff}.btn.go:hover{background:#12959b}
+.btn.sure{background:#8f2436;border-color:#8f2436;color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+.tile{position:relative;display:grid;min-width:0}
+.tile .edit{position:absolute;right:8px;top:8px;padding:3px;border:0;border-radius:6px;background:#0a0c11cc;color:#fff;cursor:pointer;display:none}
+.tile .edit svg{display:block;width:16px;height:16px}
+.tile .set[aria-pressed=true]+.edit{display:block}
+.tile .edit:hover{background:#000}
+.editor{grid-column:1/-1;background:var(--on);border:2px solid var(--a);border-radius:11px;padding:10px;display:grid;gap:10px}
+.wells{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wells input{width:100%;height:36px}
+.sw{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);padding:0;cursor:pointer;display:grid;place-items:center}
+.sw[aria-pressed=true]{outline:2px solid var(--a);outline-offset:2px}
+.sw svg{width:18px;height:18px}
+#board.painting{touch-action:none;cursor:crosshair}
+#board.painting rect:hover,#board.painting rect:focus-visible{stroke:#fff;stroke-width:.06;outline:none}
+#graph{width:100%;display:block}
+#graph text{fill:var(--soft);font-size:12px}
+/* tabs */
+.tabs{display:none;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;padding:8px 14px;border:0;border-radius:9px;background:none;cursor:pointer;color:var(--soft)}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{background:var(--raise);color:var(--text);box-shadow:inset 0 -2px var(--a)}
+.seg{display:flex;gap:4px;background:#0c0e13;border-radius:9px;padding:3px}
+.seg button{flex:1;border:0;background:none;color:var(--soft);padding:5px 8px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--raise);color:var(--text)}
+
+/* wide windows: three columns, each scrolls by itself, the keyboard never leaves */
+.wide{height:100dvh;display:flex;flex-direction:column}
+.wide .main{flex:1;min-height:0;display:grid;grid-template-columns:clamp(300px,18vw,400px) minmax(0,1fr) clamp(320px,19vw,420px);gap:16px;padding:16px}
+.wide .col{min-height:0;overflow:auto;display:grid;gap:16px;align-content:start;scrollbar-width:thin;scrollbar-color:#3a4050 transparent}
+.wide .stage{position:sticky;top:0;z-index:2;box-shadow:0 0 0 1px var(--bg),0 14px 14px -6px var(--bg)}
+.wide #mid{container-type:inline-size}
+@container(max-width:760px){.whole{grid-template-columns:1fr 1fr}.whole small{display:none}}
+/* narrow windows: the keyboard stays on top, the rest is in tabs */
+.narrow .now,.narrow #paused u{display:none}
+.narrow h1{margin-right:auto;white-space:nowrap}
+.narrow .top{padding:0 14px}
+.narrow .main,.narrow .col{display:grid;gap:10px}
+.narrow .main{padding:0 10px 10px}
+.narrow .stage{padding:8px;border-radius:10px}
+.narrow .panel{padding:13px}
+.narrow #mid{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0}
+.narrow .tabs{display:flex}
+.narrow .tabs button{padding:8px 4px;font-size:14px;gap:6px}
+.narrow .whole{grid-template-columns:1fr 1fr;gap:12px 18px}
+.narrow .whole small,.narrow .seg{display:none}
+.narrow .top{gap:8px}
+.narrow .pill{padding:5px 10px}
+.narrow[data-tab=look] :is(.in-music,.in-effects),.narrow[data-tab=music] :is(.in-look,.in-effects),.narrow[data-tab=effects] :is(.in-look,.in-music,.not-effects){display:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#14122b"/><rect x="3" y="3.5" width="7.5" height="7" rx="2" fill="#8a4dff"/><rect x="12.25" y="3.5" width="7.5" height="7" rx="2" fill="#d23dff"/><rect x="21.5" y="3.5" width="7.5" height="7" rx="2" fill="#ff3dc8"/><rect x="3" y="12.5" width="7.5" height="7" rx="2" fill="#3d8bff"/><rect x="12.25" y="12.5" width="7.5" height="7" rx="2" fill="#8a6bff"/><rect x="21.5" y="12.5" width="7.5" height="7" rx="2" fill="#d25cff"/><rect x="3" y="21.5" width="26" height="7" rx="2" fill="#19e3ff"/></svg>
+  <h1>Keyboard lights</h1><span class="now" id="now"></span>
+  <button class="btn" id="paused" aria-pressed="false"></button>
+</header>
+<p id="problem" role="alert" hidden></p>
+<div class="main"></div>
+<script>
+const info = /*INFO*/null;
+// Tabler icons, outline (MIT)
+const ICONS = {"plug": "<path d=\"M9.785 6l8.215 8.215l-2.054 2.054a5.81 5.81 0 1 1 -8.215 -8.215l2.054 -2.054z\" /><path d=\"M4 20l3.5 -3.5\" /><path d=\"M15 4l-3.5 3.5\" /><path d=\"M20 9l-3.5 3.5\" />", "glow": "<path d=\"M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7\" /><path d=\"M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3\" /><path d=\"M9.7 17l4.6 0\" />", "status": "<path d=\"M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6\" /><path d=\"M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0\" /><path d=\"M8 11v-4a4 4 0 1 1 8 0v4\" />", "typing": "<path d=\"M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8\" /><path d=\"M6 10l0 .01\" /><path d=\"M10 10l0 .01\" /><path d=\"M14 10l0 .01\" /><path d=\"M18 10l0 .01\" /><path d=\"M6 14l0 .01\" /><path d=\"M18 14l0 .01\" /><path d=\"M10 14l4 .01\" />", "plus": "<path d=\"M12 5l0 14\" /><path d=\"M5 12l14 0\" />", "pencil": "<path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\" /><path d=\"M13.5 6.5l4 4\" />", "brush": "<path d=\"M3 21v-4a4 4 0 1 1 4 4h-4\" /><path d=\"M21 3a16 16 0 0 0 -12.8 10.2\" /><path d=\"M21 3a16 16 0 0 1 -10.2 12.8\" /><path d=\"M10.6 9a9 9 0 0 1 4.4 4.4\" />", "save": "<path d=\"M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2\" /><path d=\"M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /><path d=\"M14 4l0 4l-6 0l0 -4\" />", "undo": "<path d=\"M9 14l-4 -4l4 -4\" /><path d=\"M5 10h11a4 4 0 1 1 0 8h-1\" />", "trash": "<path d=\"M4 7l16 0\" /><path d=\"M10 11l0 6\" /><path d=\"M14 11l0 6\" /><path d=\"M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12\" /><path d=\"M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3\" />", "check": "<path d=\"M5 12l5 5l10 -10\" />", "battery": "<path d=\"M6 7h11a2 2 0 0 1 2 2v.5a.5 .5 0 0 0 .5 .5a.5 .5 0 0 1 .5 .5v3a.5 .5 0 0 1 -.5 .5a.5 .5 0 0 0 -.5 .5v.5a2 2 0 0 1 -2 2h-11a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2\" /><path d=\"M7 10l0 4\" /><path d=\"M10 10l0 4\" /><path d=\"M13 10l0 4\" />", "eraser": "<path d=\"M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3\" /><path d=\"M18 13.3l-6.3 -6.3\" />", "bright": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\" /><path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\" />", "tone": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /><path d=\"M12 17a5 5 0 0 0 0 -10v10\" />", "depth": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M7.502 19.423c2.602 2.105 6.395 2.105 8.996 0c2.602 -2.105 3.262 -5.708 1.566 -8.546l-4.89 -7.26c-.42 -.625 -1.287 -.803 -1.936 -.397a1.376 1.376 0 0 0 -.41 .397l-4.893 7.26c-1.695 2.838 -1.035 6.441 1.567 8.546\" />", "speed": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /><path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /><path d=\"M13.41 10.59l2.59 -2.59\" /><path d=\"M7 12a5 5 0 0 1 5 -5\" />", "play": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M7 4v16l13 -8l-13 -8\" />", "pause": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M6 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12\" /><path d=\"M14 6a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -12\" />", "reset": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5\" />", "tabLook": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6\" />", "tabMusic": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" /><path d=\"M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" /><path d=\"M9 17v-13h10v13\" /><path d=\"M9 8h10\" />", "tabEffects": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11\" />", "colors": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25\" /><path d=\"M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /><path d=\"M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /><path d=\"M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" />", "options": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /><path d=\"M4 6l8 0\" /><path d=\"M16 6l4 0\" /><path d=\"M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /><path d=\"M4 12l2 0\" /><path d=\"M10 12l10 0\" /><path d=\"M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /><path d=\"M4 18l11 0\" /><path d=\"M19 18l1 0\" />", "backspace": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M12 10.941c2.333 -3.308 .167 -7.823 -1 -8.941c0 3.395 -2.235 5.299 -3.667 6.706c-1.43 1.408 -2.333 3.294 -2.333 5.588c0 3.704 3.134 6.706 7 6.706c3.866 0 7 -3.002 7 -6.706c0 -1.712 -1.232 -4.403 -2.333 -5.588c-2.084 3.353 -3.257 3.353 -4.667 2.235\" />", "escape": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M8.56 3.69a9 9 0 0 0 -2.92 1.95\" /><path d=\"M3.69 8.56a9 9 0 0 0 -.69 3.44\" /><path d=\"M3.69 15.44a9 9 0 0 0 1.95 2.92\" /><path d=\"M8.56 20.31a9 9 0 0 0 3.44 .69\" /><path d=\"M15.44 20.31a9 9 0 0 0 2.92 -1.95\" /><path d=\"M20.31 15.44a9 9 0 0 0 .69 -3.44\" /><path d=\"M20.31 8.56a9 9 0 0 0 -1.95 -2.92\" /><path d=\"M15.44 3.69a9 9 0 0 0 -3.44 -.69\" />", "blast": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M15.349 5.349l3.301 3.301a1.2 1.2 0 0 1 0 1.698l-.972 .972a7.5 7.5 0 1 1 -5 -5l.972 -.972a1.2 1.2 0 0 1 1.698 0l.001 .001\" /><path d=\"M17 7l1.293 -1.293a2.414 2.414 0 0 0 .707 -1.707a1 1 0 0 1 1 -1h1\" /><path d=\"M7 13a3 3 0 0 1 3 -3\" />", "camera": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2\" /><path d=\"M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\" />", "code": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8\" /><path d=\"M6 12h4m-2 -2v4\" /><path d=\"M15 11l0 .01\" /><path d=\"M18 13l0 .01\" />", "surprise": "<path stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\" /><path d=\"M3 9a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1l0 -2\" /><path d=\"M12 8l0 13\" /><path d=\"M19 12v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7\" /><path d=\"M7.5 8a2.5 2.5 0 0 1 0 -5a4.8 8 0 0 1 4.5 5a4.8 8 0 0 1 4.5 -5a2.5 2.5 0 0 1 0 5\" />"};
+const NAMES = info.names;  // what is printed on each key, or what my-keys.json calls it, in the order of info.keys
+const $ = id => document.getElementById(id);
+const say = text => { if ($("problem").textContent !== text) $("problem").textContent = text; $("problem").hidden = !text; };
+const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) k in n && k !== "style" ? n[k] = v : n.setAttribute(k, v); n.append(...kids); return n; };
+const icon = name => { const t = document.createElement("template"); t.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`; return t.content.firstChild; };
+const narrow = matchMedia("(max-width: 899px)");
+const act = body => { touched = 0; return set(body, true); };  // a button that changes lists: show the answer at once
+const set = (body, quick) => { if (!quick) touched = Date.now(); return fetch("/set", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {}); };
+let touched = 0;
+
+/* the parts */
+const panel = (cls, ico, title, ...rest) => { const h = el("h2", {}, icon(ico), title); return el("section", {className: "panel " + cls}, el("div", {className: "head"}, h), ...rest); };
+const NS = "http://www.w3.org/2000/svg", svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+const board = svg("svg", {id: "board", viewBox: "0 0 22.65 6.25", role: "img", "aria-label": "What the keyboard shows now"});
+const capsG = svg("g", {}), words = svg("g", {});
+board.append(capsG, words);
+const caps = info.keys.map(([x, y, w], n) => {
+  const h = x > 21.5 && w === 1 && (NAMES[n] === "+" || NAMES[n] === "Enter") ? 2 : 1;
+  const r = capsG.appendChild(svg("rect", {x: x + .05, y: y + .05, width: w - .1, height: h - .1, rx: .16}));
+  const t = words.appendChild(svg("text", {x: x + w / 2, y: y + h / 2})); t.textContent = NAMES[n] === "Space" ? "" : NAMES[n];
+  if (NAMES[n].length > 3) t.style.fontSize = ".24px";
+  return [r, t, ""];
+});
+const slider = (id, name, low, high, step, hint) => { const o = el("output", {id: id + "Text"}); return el("label", {className: "row"}, el("span", {className: "name"}, icon(id), name), o, el("input", {id, type: "range", min: low, max: high, step}), el("small", {}, hint)); };
+const whole = el("section", {className: "panel whole"},
+  slider("bright", "Brightness", .1, 1, .05, "Each look keeps its own"),
+  slider("tone", "Dark to light", 0, 100, 1, "50 is normal"),
+  slider("depth", "Color depth", 0, 1, .05, "Right is the purest color"),
+  slider("speed", "Speed", .25, 3, .05, "For the moving looks"));
+const lookButton = ([id, name, text], onclick) => { const c = el("canvas", {width: 227, height: 63}); const b = el("button", {className: "look", title: text}, c, el("b", {textContent: name})); b.dataset.id = id; b.onclick = onclick; b.canvas = c; return b; };
+const group = (title, items) => el("div", {className: "group"}, el("h3", {textContent: title}), el("div", {className: "tiles"}, ...items));
+const looks = info.routines.map(r => lookButton(r, () => { mark(looks, r[0]); show("look"); set({look: r[0]}); }));
+const dances = info.music.map(r => lookButton(r, () => { mark(dances, r[0]); show("music"); set({music: r[0]}); }));
+const mark = (list, id) => list.forEach(b => b.setAttribute("aria-pressed", b.dataset.id === id));
+const chosen = list => (list.find(b => b.getAttribute("aria-pressed") === "true") || list[0]).dataset.id;
+const looksP = panel("in-look", "tabLook", "Look", group("Moving", looks.filter(b => !info.still.includes(b.dataset.id))), group("Still", looks.filter(b => info.still.includes(b.dataset.id))));
+const listen = el("input", {type: "checkbox", id: "listen"}), musicText = el("p", {className: "soft"});
+listen.onchange = () => set({listen: listen.checked});
+const musicP = panel("in-music", "tabMusic", "With music", musicText, el("div", {className: "tiles"}, ...dances));
+musicP.firstChild.append(el("label", {className: "switch"}, "This PC's sound", listen));
+const css = ([h, s, v]) => { h = h / 256 * 360; s /= 255; v /= 255; const l = v * (1 - s / 2), k = l && l < 1 ? (v - l) / Math.min(l, 1 - l) : 0; return `hsl(${h} ${k * 100}% ${l * 100}%)`; };
+const hex = c => { const m = css(c).match(/[\d.]+/g).map(Number), k = m[1] / 100 * Math.min(m[2] / 100, 1 - m[2] / 100), f = n => { const q = (n + m[0] / 30) % 12; return Math.round(255 * (m[2] / 100 - k * Math.max(-1, Math.min(q - 3, 9 - q, 1)))).toString(16).padStart(2, "0"); }; return "#" + f(0) + f(8) + f(4); };
+const btn = (ico, text, onclick, cls = "small") => { const b = el("button", {className: "btn " + cls}, icon(ico), ...(text ? [text] : [])); b.onclick = onclick; return b; };
+const sure = b => { const go = b.onclick, was = [...b.childNodes]; b.onclick = () => { if (b.classList.contains("sure")) return go(); b.classList.add("sure"); b.replaceChildren(b.dataset.ask || "Delete?"); setTimeout(() => { b.classList.remove("sure"); b.replaceChildren(...was); }, 3000); }; return b; };
+
+/* one small window for names, scenes and the battery */
+const pop = document.body.appendChild(el("div", {className: "pop", popover: "auto"}));
+const openPop = (at, ...parts) => {
+  pop.replaceChildren(...parts); pop.showPopover();
+  const p = at.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = Math.max(10, Math.min(p.left, innerWidth - w - 10)) + "px";
+  pop.style.top = Math.max(10, Math.min(p.bottom + 8, innerHeight - pop.offsetHeight - 10)) + "px";
+  pop.querySelector("input")?.select();
+};
+const nameBox = (value, done) => { const i = el("input", {className: "txt", value, maxLength: 24, ariaLabel: "Name"}); i.onkeydown = e => { if (e.key === "Enter" && i.value.trim()) done(i.value); }; return i; };
+const askName = (at, title, value, done) => { const go = v => { if (v.trim()) { pop.hidePopover(); done(v); } }, i = nameBox(value, go); openPop(at, el("h2", {textContent: title}), el("div", {className: "line"}, i, btn("check", "Save", () => go(i.value), "go"))); };
+
+/* themes: the built-in ones, your own, and the one you are changing */
+const setsBox = el("div", {className: "sets"}), colorsP = panel("not-effects", "colors", "Colors", setsBox);
+const wells = [0, 1, 2, 3].map(n => { const i = el("input", {type: "color", ariaLabel: ["First color", "Second color", "Third color", "Ground color"][n]}); i.oninput = () => { i.moved = Date.now(); set({mix: wells.map(w => w.value)}); }; return i; });
+const mixName = el("span", {className: "grow"}), mixLine = el("div", {className: "line"});
+let editing = "", setsKey = "", mixKey = "", owns = [];
+const themeOf = id => { const own = owns.find(t => t[0] === id); return own ? [own[0], own[1], own[2]] : info.palettes.filter(p => !p[0].startsWith("own")).map(([i, n, c]) => [i, n, c.map(hex)]).find(p => p[0] === id); };
+const nameOfTheme = now => now.palette === "mix" ? now.mix.name + ", changed" : (themeOf(now.palette) || ["", now.palette])[1];
+const drawSets = now => {
+  owns = now.themes;
+  const base = now.palette === "mix" ? now.mix.from : now.palette;
+  if (editing && editing !== base) editing = "";
+  const open = now.palette === "mix" || editing === base, own = owns.some(t => t[0] === base), key = JSON.stringify([owns, base, open]);
+  if (key !== setsKey) {
+    setsKey = key;
+    const ids = [...info.palettes.map(p => p[0]).filter(i => !i.startsWith("own")), ...owns.map(t => t[0])];
+    setsBox.replaceChildren(...ids.map(id => {
+      if (id === base && open) return el("div", {className: "editor"}, el("div", {className: "wells"}, ...wells), mixLine);
+      const [, name, colors] = themeOf(id), b = el("button", {className: "set", title: name}, el("i", {}, ...colors.map(c => el("u", {style: "background:" + c}))), el("span", {textContent: name}));
+      b.dataset.id = id; b.setAttribute("aria-pressed", id === base);
+      b.onclick = () => { editing = ""; setsBox.querySelectorAll(".set").forEach(o => o.setAttribute("aria-pressed", o === b)); set({palette: id}); };
+      const e = el("button", {className: "edit", title: "Change these colors", ariaLabel: "Change the colors of " + name}, icon("pencil"));
+      e.onclick = () => { editing = id; drawSets(last); };
+      return el("div", {className: "tile"}, b, e);
+    }));
+  }
+  setsBox.querySelectorAll(".set").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === base));
+  const line = JSON.stringify([now.palette === "mix", base, own, nameOfTheme(now)]);
+  if (open && line !== mixKey) {
+    mixKey = line;
+    const mixed = now.palette === "mix", name = (themeOf(base) || ["", "Mine"])[1];
+    mixName.textContent = nameOfTheme(now);
+    const keep = btn("save", "Keep as new", () => askName(keep, "Name your theme", "", v => { editing = ""; act({theme_add: v}); }));
+    keep.disabled = !mixed || owns.length > 11; keep.title = owns.length > 11 ? "12 own themes is the most" : "";
+    mixLine.replaceChildren(mixName, ...(own && mixed ? [btn("check", "Save", () => { editing = ""; act({theme_keep: true}); })] : []), keep,
+      ...(own && !mixed ? [btn("pencil", "Rename", e => askName(e.currentTarget, "New name", name, v => act({theme_name: [base, v]}))), sure(btn("trash", "Delete", () => { editing = ""; act({theme_del: base}); }))] : []),
+      btn(mixed ? "undo" : "check", mixed ? "Undo" : "Close", async () => { if (mixed) await act({mix_undo: true}); editing = ""; if (!mixed) drawSets(last); }));
+  }
+  if (open) wells.forEach((w, n) => { if (Date.now() - Math.max(...wells.map(x => x.moved || 0)) > 600) w.value = now.palette === "mix" ? now.mix.colors[n] : now.swatch[n]; });
+};
+
+/* scenes */
+const scenes = el("div", {className: "scenes", role: "group", ariaLabel: "Scenes"});
+let scenesKey = "";
+const drawScenes = now => {
+  const key = JSON.stringify(now.scenes);
+  if (key === scenesKey) return; scenesKey = key;
+  const add = btn("plus", now.scenes.length ? "" : "Scene", () => askName(add, "Save the look, colors and sliders as a scene", "", v => act({scene_add: v})), "");
+  add.title = add.ariaLabel = now.scenes.length > 11 ? "12 scenes is the most" : "Save what you see now as a scene"; add.disabled = now.scenes.length > 11;
+  const edit = btn("pencil", "", () => editScenes(edit), ""); edit.title = edit.ariaLabel = "Change or delete scenes";
+  scenes.replaceChildren(el("div", {className: "list"}, ...now.scenes.map(([id, name, on]) => { const b = el("button", {className: "btn", textContent: name}); b.setAttribute("aria-pressed", on); b.onclick = () => act({scene: id}); return b; })), add, ...(now.scenes.length ? [edit] : []));
+};
+const editScenes = at => openPop(at, el("h2", {textContent: "Your scenes"}), ...last.scenes.map(([id, name]) => {
+  const i = nameBox(name, v => act({scene_name: [id, v]})); i.onchange = () => i.value.trim() && act({scene_name: [id, i.value]});
+  const over = sure(btn("save", "", async () => { await act({scene_keep: id}); pop.hidePopover(); })), gone = sure(btn("trash", "", async () => { await act({scene_del: id}); row.remove(); if (!pop.querySelector(".txt")) pop.hidePopover(); }));
+  over.title = over.ariaLabel = "Save what you see now over " + name; over.dataset.ask = "Replace?"; gone.title = gone.ariaLabel = "Delete " + name;
+  const row = el("div", {className: "line"}, i, over, gone); return row;
+}));
+
+/* battery */
+const pill = el("button", {className: "btn pill", hidden: true});
+const hoursLeft = h => h < 10 ? Math.max(.5, Math.round(h * 2) / 2) : Math.round(h);
+const drawBattery = now => {
+  const b = now.battery; pill.hidden = !b;
+  const key = b && b.at + (now.cable ? " cable" : "") + b.left;
+  if (!b || pill.dataset.at === key) return;
+  pill.dataset.at = key; pill.classList.toggle("low", !now.cable && b.percent <= 20);
+  pill.replaceChildren(icon(now.cable ? "plug" : "battery"), now.cable ? "Cable" : b.percent + "%" + (b.left == null ? "" : `, ${hoursLeft(b.left)} h left`)); pill.title = (now.cable ? `On the cable it does not tell its level. Last was ${b.percent}%, read ` : "Read ") + new Date(b.at * 1000).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
+};
+pill.onclick = async () => {
+  let h; try { h = await (await fetch("/battery")).json(); } catch { return; }
+  const p = h.points, t0 = p.length ? p[0][0] : 0, t1 = Math.max(Date.now() / 1000, t0 + 3600), X = t => 34 + (t - t0) / (t1 - t0) * 300, Y = v => 100 - v * .9;
+  const g = svg("svg", {id: "graph", viewBox: "0 0 340 124", role: "img", "aria-label": "Battery level over time"});
+  for (const v of [100, 50, 0]) { g.append(svg("line", {x1: 34, x2: 334, y1: Y(v), y2: Y(v), stroke: "#2d3240"})); const t = g.appendChild(svg("text", {x: 28, y: Y(v) + 4, "text-anchor": "end"})); t.textContent = v; }
+  if (p.length) {
+    g.append(svg("path", {d: "M" + p.map(([t, v]) => X(t).toFixed(1) + " " + Y(v).toFixed(1)).join(" L"), fill: "none", stroke: "#5fd68a", "stroke-width": 2.5, "stroke-linejoin": "round"}), svg("circle", {cx: X(p.at(-1)[0]), cy: Y(p.at(-1)[1]), r: 4, fill: "#5fd68a"}));
+    const day = t => new Date(t * 1000).toLocaleString([], t1 - t0 > 172800 ? {month: "short", day: "numeric"} : {weekday: "short", hour: "numeric"});
+    for (const [t, side] of [[t0, "start"], [t1, "end"]]) { const n = g.appendChild(svg("text", {x: X(t), y: 120, "text-anchor": side})); n.textContent = side === "end" ? "now" : day(t); }
+  }
+  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 5)} of 5% lost so far.` : `About ${hoursLeft(h.left)} hours of use left${last.cable ? " at the last level" : ""}. Only time you use it counts.`;
+  openPop(pill, el("h2", {textContent: last.cable ? "On the cable" : `Battery ${last.battery.percent}%`}), el("p", {className: "soft", textContent: days}), g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}));
+};
+
+/* one control for one option */
+const controls = [];
+const words2 = (i, spec) => spec && spec[2] === "range" ? (spec[6] >= 1 ? i.value : (+i.value).toFixed(spec[6] < .1 ? 2 : 1)) : "";
+const fill = i => i.type === "range" && i.style.setProperty("--p", `${(i.value - i.min) / (i.max - i.min) * 100}%`);
+const control = (name, spec, out) => {
+  const [key, label, kind, , low, high, step] = spec, flip = kind === "switch", i = el("input", {type: flip ? "checkbox" : kind, ariaLabel: label});
+  if (kind === "range") { i.min = low; i.max = high; i.step = step; }
+  i.draw = () => { fill(i); if (out) out.value = words2(i, spec); };
+  i.oninput = () => { i.moved = Date.now(); i.draw(); set({opt: [name, key, flip ? i.checked : kind === "color" ? i.value : +i.value]}); };
+  controls.push({name, key, i}); return i;
+};
+const optsBox = el("div", {className: "opts"}), optsTitle = el("span"), optsReset = el("button", {className: "btn small"}, icon("reset"), "Back to normal");
+const optsP = panel("not-effects", "options", optsTitle, optsBox); optsP.firstChild.append(optsReset);
+const seg = el("div", {className: "seg"}); optsP.firstChild.after(seg);
+let shown = "", side = "look", last = null;
+const drawOpts = () => {
+  const list = side === "look" ? looks : dances, id = chosen(list), spec = info.options[id] || [], key = [side, chosen(looks), chosen(dances), narrow.matches].join();
+  if (key === shown) return; shown = key;
+  for (let k = controls.length; k--;) if (optsBox.contains(controls[k].i)) controls.splice(k, 1);
+  const name = l => (l === looks ? info.routines : info.music).find(r => r[0] === chosen(l))[1];
+  optsTitle.textContent = narrow.matches ? name(list) + " settings" : "Settings";  // the wide page names it in the switch below
+  seg.replaceChildren(...[["look", looks], ["music", dances]].map(([s, l]) => { const b = el("button", {}, s === "music" ? name(l) + " (music)" : name(l)); b.setAttribute("aria-pressed", s === side); b.onclick = () => show(s); return b; }));
+  optsBox.replaceChildren(...spec.map(o => { const out = el("output"), range = o[2] === "range", c = control(id, o, out); return el("label", {className: "row"}, el("span", {className: "name", textContent: o[1]}), range ? out : c, ...(range ? [c] : [])); }), ...(id === "a" ? [el("p", {className: "soft", textContent: "Give any key its own color. The colors stored in the keyboard stay as they are."}), btn("brush", "Paint keys", () => paintMode(true), "")] : spec.length ? [] : [el("p", {className: "soft", textContent: "Nothing to set here."})]));
+  optsReset.hidden = !spec.length;
+  optsReset.onclick = async () => { for (const o of spec) await set({opt: [id, o[0], null]}); };
+  if (last) follow(last);
+};
+const show = s => { side = s; drawOpts(); };
+
+/* paint keys: click or drag on the keyboard picture, or take a whole group */
+const INK = ["#ffffff", "#ff3d9a", "#ff2a1a", "#ff8c42", "#f5b84a", "#5fd68a", "#35e6ea", "#3b6bff", "#9a7bff"];
+let ink = INK[1], painting = false;
+const stroke = new Map(), fresh = new Map(), any = el("input", {type: "color", value: ink, ariaLabel: "Any color"});
+const inks = [...INK, null].map(c => { const b = el("button", {className: "sw", title: c ? c : "Eraser: the key's stored color", ariaLabel: c ? "Color " + c : "Eraser"}, ...(c ? [] : [icon("eraser")])); if (c) b.style.background = c; else b.style.color = "var(--text)", b.style.background = "none"; b.onclick = () => pickInk(c); b.c = c; return b; });
+const pickInk = c => { ink = c; if (c) any.value = c; inks.forEach(b => b.setAttribute("aria-pressed", b.c === c)); };
+any.oninput = () => pickInk(any.value);
+const dab = n => { if (stroke.has(n)) return; stroke.set(n, ink); if (ink) { fresh.set(n, Date.now() + 700); caps[n][0].setAttribute("fill", ink); caps[n][2] = ""; } };
+const lift = async () => { if (!stroke.size) return; const all = [...stroke.keys()], c = stroke.get(all[0]); stroke.clear(); await act({paint: [all, c]}); all.forEach(n => fresh.delete(n)); };
+const keyAt = e => caps.findIndex(c => c[0] === document.elementFromPoint(e.clientX, e.clientY));
+board.addEventListener("pointerdown", e => { if (!painting) return; const n = keyAt(e); if (n < 0) return; e.preventDefault(); board.setPointerCapture(e.pointerId); dab(n); });
+board.addEventListener("pointermove", e => { if (painting && stroke.size) { const n = keyAt(e); if (n >= 0) dab(n); } });
+board.addEventListener("pointerup", lift); board.addEventListener("pointercancel", lift);
+board.addEventListener("keydown", e => { if (painting && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); const n = caps.findIndex(c => c[0] === e.target); if (n >= 0) { dab(n); lift(); } } });
+const pad = n => info.keys[n][0] > 18 && info.keys[n][1] > 1;
+const GROUPS = {Letters: n => /^[A-Z]$/.test(NAMES[n]), Numbers: n => /^\d$/.test(NAMES[n]) && !pad(n), "F keys": n => /^F\d+$/.test(NAMES[n]), Arrows: n => /^[\u2190-\u2193]$/.test(NAMES[n]), Numpad: pad, Modifiers: n => /^(Shift|Ctrl|Win|Alt|Fn)$/.test(NAMES[n]), "All keys": () => true};
+const undoB = btn("undo", "Undo", () => act({paint_undo: true})), hint = el("p", {className: "soft"});
+const paintP = panel("", "brush", "Paint keys", hint, el("div", {className: "line"}, ...inks, any), el("h3", {textContent: "Whole groups"}),
+  el("div", {className: "line"}, ...Object.entries(GROUPS).map(([t, f]) => { const b = el("button", {className: "btn small", textContent: t}); b.onclick = () => { caps.forEach((_, n) => f(n) && dab(n)); lift(); }; return b; })),
+  el("div", {className: "line"}, undoB, btn("check", "Done", () => paintMode(false), "go")));
+const paintMode = yes => {
+  painting = yes; board.classList.toggle("painting", yes); pickInk(ink); optsP.hidden = yes; colorsP.hidden = yes;
+  caps.forEach((c, n) => { if (yes) { c[0].setAttribute("tabindex", 0); c[0].setAttribute("role", "button"); c[0].setAttribute("aria-label", "Paint " + (NAMES[n] || "key")); } else for (const a of ["tabindex", "role", "aria-label"]) c[0].removeAttribute(a); });
+  if (yes) { if (narrow.matches) mid.querySelector(".stage").after(paintP); else right.prepend(paintP); if (last && last.look !== "a") { mark(looks, "a"); set({look: "a"}); } paintAt = Date.now(); } else paintP.remove();
+};
+let paintAt = 0;
+
+const boxes = [], eggsBox = el("div", {id: "eggs"});
+for (const [id, name, text, playable] of info.eggs) {
+  const box = el("input", {type: "checkbox"}); box.dataset.id = id; box.onchange = () => set({eggs: {[id]: box.checked}}); boxes.push(box);
+  const tune = el("div", {className: "tune"});
+  const spec = info.options[id] || [];
+  for (const o of spec) { const i = control(id, o); i.title = o[1]; i.ariaLabel = name + " " + o[1].toLowerCase(); tune.append(spec.length > 2 ? el("label", {className: "mini"}, o[1], i) : i); }
+  if (playable) { const b = el("button", {className: "btn small", ariaLabel: "Try " + name}, icon("play"), "Try"); b.onclick = () => set({play: id}); tune.append(b); }
+  eggsBox.append(el("div", {className: "egg"}, el("label", {className: "title"}, icon(id), el("b", {textContent: name}), box), el("p", {className: "soft", textContent: text}), tune));
+}
+const eggsOn = el("input", {type: "checkbox", id: "eggs_on"});
+const dim = () => eggsBox.classList.toggle("off", !eggsOn.checked);
+eggsOn.onchange = () => { dim(); set({eggs_on: eggsOn.checked}); };
+const eggsP = panel("in-effects", "tabEffects", "Key effects", el("p", {className: "soft", textContent: info.eggs_note}), eggsBox); eggsP.firstChild.append(el("label", {className: "switch"}, "All on or off", eggsOn));
+
+/* put the parts in place */
+const stage = el("section", {className: "stage"}, board), main = document.querySelector(".main");
+const left = el("div", {id: "left", className: "col"}), mid = el("div", {id: "mid", className: "col"}), right = el("div", {id: "right", className: "col"});
+const tabs = el("div", {className: "tabs", role: "tablist"}, ...[["look", "tabLook", "Look"], ["music", "tabMusic", "Music"], ["effects", "tabEffects", "Key effects"]].map(([id, ico, name]) => {
+  const b = el("button", {role: "tab"}, icon(ico), name);
+  b.dataset.id = id; b.onclick = () => open(id);
+  return b;
+}));
+const open = id => { document.body.dataset.tab = id; for (const t of tabs.children) t.setAttribute("aria-selected", t.dataset.id === id); if (id !== "effects") show(id); };
+const arrange = () => {
+  document.body.className = narrow.matches ? "narrow" : "wide";
+  left.replaceChildren(looksP, musicP); right.replaceChildren(colorsP, optsP);
+  mid.replaceChildren(stage, ...(narrow.matches ? [scenes] : []), whole, ...(narrow.matches ? [tabs] : [eggsP]));
+  if (!narrow.matches) $("now").after(scenes);
+  if (painting) paintMode(true);
+  main.replaceChildren(...(narrow.matches ? [mid, left, right, eggsP] : [left, mid, right]));
+};
+narrow.onchange = () => { arrange(); drawOpts(); }; $("paused").before(pill); arrange(); open("look");
+
+/* small previews: the light program draws a few seconds of each look; the picked one and the one under the pointer move */
+let shots = {}, wanted = "";
+const paint = b => {
+  const all = shots[b.dataset.id];
+  if (!all) return;
+  const g = b.canvas.getContext("2d"), f = all[b.n % all.length];
+  g.clearRect(0, 0, 227, 63);
+  info.keys.forEach(([x, y, w], i) => { g.fillStyle = "#" + f.slice(i * 6, i * 6 + 6); g.beginPath(); g.roundRect(x * 10 + .5, y * 10 + .5, w * 10 - 1, 9, 1.5); g.fill(); });
+};
+const tiles = [...looks, ...dances], calm = matchMedia("(prefers-reduced-motion: reduce)");
+tiles.forEach(b => b.n = 12);
+const refresh = async now => {
+  const key = JSON.stringify([now.palette, now.opts, now.stamp]);
+  if (key === wanted || Date.now() - Math.max(touched, ...controls.map(c => c.i.moved || 0)) < 500) return;  // wait until a slider rests
+  const had = wanted;
+  wanted = key;
+  try { shots = await (await fetch("/previews")).json(); tiles.forEach(paint); } catch { wanted = had; }
+};
+setInterval(() => { if (!document.hidden && !calm.matches) tiles.forEach(b => { if (b.getAttribute("aria-pressed") === "true" || b.matches(":hover")) { b.n++; paint(b); } }); }, 125);
+
+const texts = {bright: v => Math.round(v * 100) + "%", tone: v => Math.round(v), depth: v => Math.round(v * 100) + "%", speed: v => (+v).toFixed(2).replace(/0$/, "") + "x"};
+for (const id in texts) { const i = $(id); i.draw = () => { fill(i); $(id + "Text").value = texts[id](i.value); }; i.oninput = () => { i.draw(); set({[id]: +i.value}); }; }
+const follow = now => controls.forEach(({name, key, i}) => { const v = now.options[name][key]; if (Date.now() - (i.moved || 0) < 600) return; if (typeof v === "boolean") i.checked = v; else { i.value = v; i.draw(); } });
+const light = ([h, s, v]) => { const f = (n, k = (n + h / 256 * 6) % 6) => v / 255 - v / 255 * s / 255 * Math.max(0, Math.min(k, 4 - k, 1)); return .3 * f(5) + .59 * f(3) + .11 * f(1); };
+$("paused").onclick = () => set({paused: $("paused").getAttribute("aria-pressed") !== "true"});
+async function tick() {
+  try {
+    const now = last = await (await fetch("/state")).json();
+    now.frame.forEach((c, i) => {
+      const k = caps[i], p = css(c);
+      if (stroke.has(i) || fresh.get(i) > Date.now()) return;
+      if (k[2] === p) return;
+      k[2] = p; k[0].setAttribute("fill", p); k[1].setAttribute("fill", light(c) > .45 ? "#0b0c10" : "#fff");
+    });
+    if (Date.now() - touched > 600) {
+      mark(looks, now.look); drawSets(now); mark(dances, now.music);
+      for (const id in texts) { $(id).value = now[id]; $(id).draw(); }
+      listen.checked = now.listen;
+      eggsOn.checked = now.eggs_on; boxes.forEach(b => b.checked = now.eggs[b.dataset.id]); dim();
+      drawOpts(); drawScenes(now);
+      if (painting && now.look !== "a" && Date.now() - paintAt > 1000) paintMode(false);
+      $("now").textContent = `${info.routines.find(r => r[0] === now.look)[1]}, ${nameOfTheme(now)} colors`;
+    }
+    musicText.textContent = now.playing ? (now.listening ? "Playing now, to what this PC plays." : "Playing now, to sound another program sends.") : now.listen ? "Takes over from the look while this PC plays something. Nothing is recorded." : "Off. Only sound that another program sends, such as Ridgeline, plays here.";
+    follow(now); drawBattery(now);
+    undoB.disabled = !now.can_undo; hint.textContent = now.playing ? "Music is playing now. Your paint shows when it stops." : "Click or drag over keys on the picture. Every key shines equally bright, so black shows as white.";
+    if ($("paused").getAttribute("aria-pressed") !== String(now.paused) || !$("paused").firstChild) $("paused").replaceChildren(icon(now.paused ? "play" : "pause"), ...(now.paused ? ["Turn lights back on"] : ["Pause", el("u", {textContent: "for Launcher"})]));
+    $("paused").setAttribute("aria-pressed", now.paused);
+    say(now.paused ? "Paused. You can open Keychron Launcher now. Close it before you turn the lights back on." : now.problem || now.unsaved || now.note);
+    refresh(now);
+  } catch { say("The light program is not running."); }
+  setTimeout(tick, document.hidden ? 1000 : 60);
+}
+tick();
+</script>
+</body>
+</html>

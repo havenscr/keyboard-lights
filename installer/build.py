@@ -8,6 +8,7 @@ Nothing is compiled or packed into one file, so everybody can read what runs. Py
 carry the signature of the Python Software Foundation. The libraries come from PyPI and must match requirements.txt.
 """
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -45,8 +46,11 @@ def python():
     zipfile.ZipFile(file).extractall(APP / "python")
     for name in ("python.exe", "pythonw.exe", "python313.dll"):
         ask = f"$s = Get-AuthenticodeSignature -LiteralPath '{APP / 'python' / name}'; \"$($s.Status)|$($s.SignerCertificate.Subject)\""
-        said = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True, check=True).stdout.strip()
-        print(name, said)
+        # Without PSModulePath: the one of PowerShell 7 keeps Windows PowerShell from loading its signature check.
+        clean = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+        done = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True, env=clean)
+        said = done.stdout.strip()
+        print(name, said, done.stderr.strip()[:300])
         if not said.startswith("Valid|") or "O=Python Software Foundation" not in said:
             raise SystemExit(f"{name} is not signed by the Python Software Foundation")
     (APP / "python" / "python313._pth").write_text("python313.zip\n.\n..\\libraries\n..\\program\n", encoding="utf-8")

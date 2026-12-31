@@ -132,7 +132,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 .gain{background:#17382a;color:#7be3a4;border-radius:10px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}
 .gain.less{background:#43301a;color:#ffc98a}
 .narrow .whole small.hrs{font-size:12px;gap:5px}.narrow .whole .gain{padding:0 6px;font-size:12px}
-.saver{display:grid;gap:7px}.saver .t{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:23px}
+.saver{display:grid;gap:7px}.saver .t>*{white-space:nowrap}.saver .t{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:23px}
 .pick{display:flex;gap:4px;background:#0c0e13;border-radius:9px;padding:3px}
 .pick button{flex:1;border:0;background:none;color:var(--soft);padding:5px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:14px}
 .pick button:hover{color:var(--text)}
@@ -329,13 +329,15 @@ const idleGain = el("span", {className: "soft"});
 const saver = (title, side, pick, tip) => { pick.setAttribute("aria-label", title); return el("div", {className: "saver", title: tip}, el("div", {className: "t"}, el("span", {textContent: title}), side), pick); };
 const savers = [saver("Lights off when idle", idleGain, idlePick, "Without a key for so long. While music plays, always 10 minutes. A key or a change on this page brings the lights back."),
   saver("Moving lights", el("span", {className: "soft", textContent: "gain not measured yet"}), smoothPick, "Saver sends 10 pictures a second in place of 20.")];
-const leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. Only time you use it counts.`;
+const levelText = el("h2"), leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. Only time you use it counts.`;
 const drawSavers = now => {
+  const level = now.cable ? "On the cable" : `Battery ${now.battery.percent}%`;
+  if (levelText.textContent !== level) levelText.textContent = level;
   if (now.battery.left != null && leftText.textContent !== leftLine(now)) leftText.textContent = leftLine(now);
   if (Date.now() - touched > 600) for (const [p, v] of [[idlePick, now.idle], [smoothPick, now.smooth]]) for (const b of p.children) b.setAttribute("aria-pressed", b.value2 === v);
   const s = now.battery.saves, n = s ? Math.round(s[now.idle === 10 ? 2 : now.idle]) : 0;
   idleGain.className = n && now.idle !== 10 ? "gain" : "soft";
-  idleGain.textContent = !n ? "" : now.idle === 10 ? `2 min gives about +${n} h` : `about +${n} h`;
+  idleGain.textContent = !n ? "" : now.idle === 10 ? `2 min: +${n} h` : `about +${n} h`;
 };
 const drawBattery = now => {
   const b = now.battery; pill.hidden = !b;
@@ -356,7 +358,7 @@ pill.onclick = async () => {
     for (const [t, side] of [[t0, "start"], [t1, "end"]]) { const n = g.appendChild(svg("text", {x: X(t), y: 120, "text-anchor": side})); n.textContent = side === "end" ? "now" : day(t); }
   }
   const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 4)} of 4% lost so far.` : ""; leftText.textContent = days || leftLine(last);
-  openPop(pill, el("h2", {textContent: last.cable ? "On the cable" : `Battery ${last.battery.percent}%`}), leftText, g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}), ...savers);
+  openPop(pill, levelText, leftText, g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}), ...savers);
 };
 
 /* one control for one option */

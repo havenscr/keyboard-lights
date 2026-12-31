@@ -1475,13 +1475,15 @@ class Air:
                 shown[i], need[i] = colors[i], 0
 
     def repeat(self, colors, board, now):
-        """One group four times a second, so every key within 3 seconds, and the brightness every 3 seconds."""
+        """One group four times a second, so every key within 3 seconds. The color mode and the brightness every 3
+        seconds: a keyboard that wakes up or was switched on shows its own effect, and misses what was sent just then."""
         if now - self.again > 0.2:
             self.again, start = now, self.turn * GROUP
             self.turn = (self.turn + 1) % (LIGHTS // GROUP)
             self.set_group(start, colors[start:start + GROUP])
         if board and now - self.board_at > 3:
             self.board_at = now
+            self.set_effect()
             self.set_board(board)
 
 
@@ -2042,9 +2044,11 @@ def check_air():
         kb.repeat(whole, 200, 10 + i / AIR_FPS)
     starts = {m[2] for m in kb.dev.got if m[0] == 0xA8}
     assert starts == set(range(0, LIGHTS, GROUP)), "a key would stay wrong"
-    assert 1 <= sum(m[0] == 7 for m in kb.dev.got) <= 2 and len(kb.dev.got) < 20
+    for what, value in ((1, 200), (2, PER_KEY)):  # a keyboard that woke up on its own effect must come back
+        assert 1 <= sum(m[:4] == bytes([7, 3, what, value]) for m in kb.dev.got) <= 2, "brightness or color mode is not repeated"
+    assert len(kb.dev.got) < 22
     assert (Air.CAP + 3) * Air.GAP < 0.8 / AIR_FPS, "a full frame does not fit"
-    print("wireless OK: paced and capped, sends a change twice and then rests, no key waits long, puts every key right within 3 seconds")
+    print("wireless OK: paced and capped, sends a change twice and then rests, no key waits long, puts every key and the color mode right within 3 seconds")
 
 
 def check_own():

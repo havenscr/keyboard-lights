@@ -7,7 +7,7 @@ jumps by 3 or more: time, percent.
 
 The same question shows when the radio freezes: four tries with no answer while you were just typing. radio.csv
 then gets a line, and another one when answers come back. It also holds the number of key messages and light
-messages of each minute you typed in, never which keys.
+messages of each minute you typed in, how much light the keys gave, and the look, never which keys.
 """
 import time
 
@@ -20,6 +20,7 @@ class Battery:
         self.next, self.tries, self.asked = 0.0, 0, -99.0
         self.percent = self.at = self.lost = None  # lost: since when nothing came back
         self.wrote, self.saved, self.minute = -1e9, 0, None
+        self.light = [0.0, 0]  # sum and count of this minute
 
     @classmethod
     def on(cls, vendor, receiver, log):
@@ -38,8 +39,9 @@ class Battery:
         if self.ear:
             self.ear.close()
 
-    def step(self, tell, now, key_age, keys=0, lights=0):
-        """Call it every frame. True when a new number came in. keys and lights: messages counted so far."""
+    def step(self, tell, now, key_age, keys=0, lights=0, light=0.0, look=""):
+        """Call it every frame. True when a new number came in. keys and lights: messages counted so far.
+        light: how much the keys shine now, 1 is one full color on every key (lights.py power())."""
         if not self.ear:
             return False
         new = False
@@ -65,10 +67,11 @@ class Battery:
                 if self.lost is None:
                     self.lost, self.next = self.first, now + 10
                     self.write("radio.csv", f"NO ANSWER,last key {key_age:.0f} s ago,battery {self.percent}%,lights sent {lights - (self.minute or (0, 0, 0))[2]} this minute")
+        self.light = [self.light[0] + light, self.light[1] + 1]
         if self.minute is None or now - self.minute[0] >= 60:
             if self.minute and keys != self.minute[1]:
-                self.write("radio.csv", f"minute,keys {keys - self.minute[1]},lights {lights - self.minute[2]}")
-            self.minute = now, keys, lights
+                self.write("radio.csv", f"minute,keys {keys - self.minute[1]},lights {lights - self.minute[2]},light {self.light[0] / self.light[1]:.3f},look {look}")
+            self.minute, self.light = (now, keys, lights), [0.0, 0]
         return new
 
     def write(self, name, text):
@@ -86,7 +89,21 @@ class Battery:
 
 
 REST = 600                 # a pause up to this long still counts as use: the lights stay on that long
-SURE = 3, 5                # hours of use and percent lost before there is an estimate
+SURE = 3, 4                # hours of use and charge lost (of 100) before there is an estimate
+SETTLE = 2                 # hours of use after charging in which the level falls faster than the battery empties
+# The keyboard's percent is only the voltage on a straight line: 3.5 V is 20, 4.1 V and more is 100. A lithium battery
+# does not empty along that line, so 50 on the keyboard is nearly empty. This is the usual resting curve of such a
+# battery, not one measured on this keyboard: (percent shown, charge really left).
+CURVE = ((0, 0.4), (20, 3), (35, 5), (45, 10), (48, 15), (51, 20), (53, 25), (56, 30), (59, 35), (60, 40), (63, 45), (65, 50),
+         (67, 55), (69, 60), (75, 65), (80, 70), (84, 75), (89, 80), (97, 85), (100, 88))
+
+
+def charge(shown):
+    """The charge really left, 0 to 100, for a percent the keyboard shows."""
+    for (a, low), (b, high) in zip(CURVE, CURVE[1:]):
+        if shown <= b:
+            return low + (high - low) * (shown - a) / (b - a)
+    return CURVE[-1][1]
 
 
 def rows(path):
@@ -123,23 +140,43 @@ def history(log, now=None):
         t = [x for x in used if a < x <= b]
         return sum(min(y - x, 60 if y - x > REST else REST) for x, y in zip([a, *t], t)) / 3600
 
+    def wrong(was, p):  # no battery empties that fast; right after a restart the keyboard says 60 for half a minute
+        return was[1] - p[1] >= 5 and was[1] - p[1] > 40 * hours(was[0], p[0])
+
     both = [p for p in points if used and p[0] >= used[0] - 60]  # before the typing log there are no hours to count
-    runs, run = [], both[:1]  # stretches where the battery only went down
+    calm = [[b[0], sorted((a[1], b[1], c[1]))[1]] for a, b, c in zip(both, both[1:], both[2:])]  # one odd reading does not count
+    both = both[:1] + calm + both[-1:] if len(both) > 1 else both
+    if len(both) > 1 and wrong(*both[-2:]):
+        both.pop()
+    runs, run, full = [], both[:1], []  # stretches where the battery only went down; full: when it was charged
     for p in both[1:]:
         was = run[-1]
-        took = hours(was[0], p[0])
-        charged = p[1] > was[1] + 1 or any(was[0] < c <= p[0] for c in cable)
-        wrong = was[1] - p[1] >= 5 and was[1] - p[1] > 40 * took  # no battery empties that fast
-        if charged or wrong:
+        charged = p[1] > was[1] + 1
+        if charged or wrong(was, p) or any(was[0] < c <= p[0] for c in cable):
             runs.append(run)
             run = [p]
+            if p[1] >= was[1] + 5:  # 2 or 3 more is only a shaky reading
+                full.append(p[0])
         else:
             run.append(p)
     runs.append(run)
-    total = sum(hours(r[0][0], r[-1][0]) for r in runs if len(r) > 1)
-    lost = sum(max(0, r[0][1] - r[-1][1]) for r in runs if len(r) > 1)
-    left = round(points[-1][1] * total / lost, 1) if points and total >= SURE[0] and lost >= SURE[1] else None
-    return {"points": points, "left": left, "hours": round(total, 1), "lost": lost}
+
+    def drain(runs):
+        runs = [r for r in runs if len(r) > 1]
+        return sum(hours(r[0][0], r[-1][0]) for r in runs), sum(max(0, charge(r[0][1]) - charge(r[-1][1])) for r in runs)
+
+    def sure(total, lost):
+        return total >= SURE[0] and lost >= SURE[1]
+
+    settled = [[p for p in r if not any(f <= p[0] and hours(f, p[0]) < SETTLE for f in full)] for r in runs]
+    for start in range(len(runs) - 1, -1, -1):  # the newest stretches that are enough: they fit the lights you use now
+        total, lost = drain(settled[start:])
+        if sure(total, lost):
+            break
+    else:
+        total, lost = drain(runs)  # better a low number than none
+    left = round(charge(both[-1][1]) * total / lost, 1) if both and sure(total, lost) else None
+    return {"points": points, "left": left, "hours": round(total, 1), "lost": round(lost, 1)}
 
 
 def self_check():
@@ -201,21 +238,36 @@ def self_check():
             log.with_name("radio.csv").write_text("".join(f"{stamp(h)},{t}\n" for h, t in sorted(lines)), encoding="utf-8")
             return history(log, start + 200 * 3600)
 
-        # 8 hours of work a day, 10 percent each: 80 percent is 64 hours of use, not 8 days
-        got = use([(0, 100), (8, 90), (24, 90), (32, 80)], [(0, 8), (24, 32)])
-        assert abs(got["left"] - 64) < 1 and abs(got["hours"] - 16) < 0.2 and got["lost"] == 20, got
-        assert use([(0, 90), (2, 80)], [(0, 2)])["left"] is None, "too early to tell"
-        assert use([(0, 90), (9, 87)], [(0, 9)])["left"] is None, "too little lost to tell"
-        got = use([(0, 90), (4, 80), (6, 95), (10, 85)], [(0, 4), (6, 10)])
-        assert abs(got["left"] - 34) < 1, ("a charge in between must not count", got)
-        got = use([(0, 90), (4, 80), (6, 81), (10, 71)], [(0, 4), (6, 10)], cable=[5])
-        assert got["lost"] == 20 and abs(got["hours"] - 8) < 0.2, ("time on the cable must not count", got)
-        got = use([(0, 84), (4, 79), (4.1, 55), (4.2, 79), (8, 74)], [(0, 8)])
-        assert got["lost"] == 10 and 50 < got["left"] < 65, ("one wrong reading must not count", got)
-        got = use([(0, 100), (10, 85), (14, 75)], [(10, 14)])
-        assert got["lost"] == 10 and abs(got["left"] - 30) < 1, ("a loss from before the typing log must not count", got)
-        got = use([(0, 90), (4, 80)], [(i / 4, i / 4 + 1 / 60) for i in range(16)])
+        near = lambda got, hours, lost: abs(got["left"] - hours) < 1.5 and abs(got["lost"] - lost) < 0.6
+
+        def slope(a, b, high, rate, step=1 / 6):
+            """A reading every 10 minutes from hour a to b, while the charge falls by rate every hour."""
+            show = lambda real: min(range(101), key=lambda p: abs(charge(p) - real))
+            return [(a + i * step, show(charge(high) - rate * i * step)) for i in range(round((b - a) / step) + 1)]
+
+        assert [charge(p) for p in range(101)] == sorted(charge(p) for p in range(101)) and charge(100) == 88 and charge(0) < 1
+        # 8 hours of work a day, 1 of the charge each: 72 left is 72 hours of use, not 9 days
+        got = use(slope(0, 8, 100, 1) + slope(24, 32, 89, 1)[1:], [(0, 8), (24, 32)])
+        assert abs(got["left"] - 72) < 5 and abs(got["hours"] - 16) < 0.5, got
+        assert use([(0, 90), (1, 85), (2, 80)], [(0, 2)])["left"] is None, "too early to tell"
+        assert use([(0, 90), (4, 89), (9, 88)], [(0, 9)])["left"] is None, "too little lost to tell"
+        got = use([(0, 90), (4, 80), (6, 81), (7, 81), (10, 71)], [(0, 4), (6, 10)], cable=[5])
+        assert abs(got["hours"] - 4) < 0.2, ("time on the cable must not count", got)
+        got = use([(0, 84), (2, 81), (4, 79), (4.1, 60), (4.2, 79), (6, 76), (8, 74)], [(0, 8)])
+        assert near(got, charge(74) / (charge(84) - charge(74)) * 8, charge(84) - charge(74)), ("one wrong reading must not count", got)
+        got = use([(0, 84), (4, 79), (8, 74), (8.02, 60)], [(0, 8.1)])
+        assert 44 < got["left"] < 51, ("60 right after a restart must not count", got)
+        got = use([(0, 100), (10, 85), (12, 80), (14, 75)], [(10, 14)])
+        assert near(got, charge(75) / (charge(85) - charge(75)) * 4, charge(85) - charge(75)), ("a loss from before the typing log must not count", got)
+        got = use([(0, 90), (2, 85), (4, 80)], [(i / 4, i / 4 + 1 / 60) for i in range(16)])
         assert got["hours"] < 1 and got["left"] is None, ("a key every 15 minutes is not four hours of use", got)
+        # yesterday 1 an hour, after that brighter lights: 4 an hour. The newest stretch decides
+        got = use(slope(0, 8, 90, 1) + slope(24, 28, 82, 4)[1:], [(0, 8), (24, 28)], cable=[23])
+        assert 12 < got["left"] < 17, ("the lights you use now must decide", got)
+        # right after charging it falls 5 an hour for two hours, then 1 an hour: only the calm part counts
+        after = slope(1, 3, 100, 5) + slope(3, 11, 87, 1)[1:]
+        got = use([(0, 70), *after], [(0, 11)])
+        assert 58 < got["left"] < 84 and got["hours"] < 9, ("the first hours after charging must not count", got)
         log.write_bytes(b"\xff\xfe2\x00\n2026-12-20 08:00:00,50\n99999-99-99 0:0:0,5\n")
         assert history(log, start + 60)["points"][0][1] == 50, "a damaged line must not stop the program"
     print("battery OK: asks every 30 seconds while you type, logs a freeze and its end, stops for a keyboard that is off, counts hours of use")

@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released yet
+
+Only for a keyboard on its 2.4 GHz receiver with changed firmware:
+
+- The lights come back by themselves after the keyboard wakes up.
+- Hours of battery left are closer to the truth: the voltage is turned into charge, and the fast fall right after charging does not count.
+- The battery log notes how much light the keys gave and which look was on.
+
 ## 1.0.0
 
 The first release, for the Keychron V6 Ultra Hybrid on its USB cable.

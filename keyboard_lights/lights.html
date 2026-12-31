@@ -312,7 +312,7 @@ pill.onclick = async () => {
     const day = t => new Date(t * 1000).toLocaleString([], t1 - t0 > 172800 ? {month: "short", day: "numeric"} : {weekday: "short", hour: "numeric"});
     for (const [t, side] of [[t0, "start"], [t1, "end"]]) { const n = g.appendChild(svg("text", {x: X(t), y: 120, "text-anchor": side})); n.textContent = side === "end" ? "now" : day(t); }
   }
-  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 5)} of 5% lost so far.` : `About ${hoursLeft(h.left)} hours of use left${last.cable ? " at the last level" : ""}. Only time you use it counts.`;
+  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 4)} of 4% lost so far.` : `About ${hoursLeft(h.left)} hours of use left${last.cable ? " at the last level" : ""}. Only time you use it counts.`;
   openPop(pill, el("h2", {textContent: last.cable ? "On the cable" : `Battery ${last.battery.percent}%`}), el("p", {className: "soft", textContent: days}), g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}));
 };
 

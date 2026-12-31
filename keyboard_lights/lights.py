@@ -1033,6 +1033,11 @@ def board_level(bright, tone, wave):
     return max(15, round(255 * (bright * dark * wave) ** 1.8))
 
 
+def power(colors, level):
+    """How much light the keys give, for the battery log: 1 is one full color on every key, white is 3."""
+    return level / 255 * sum(3 - s / 255 * (1 + abs(h / 256 * 6 % 2 - 1)) for h, s, _ in colors) / len(colors)
+
+
 def picture(colors, level):
     """What the keys show: every key at the board's brightness, kept readable on a screen."""
     v = 255 * max(0.3, (level / 255) ** (1 / 2.2))
@@ -1709,7 +1714,7 @@ def draw():
                     board = state["board"] = level
                 if air:
                     kb.repeat(colors, board, now)
-                    if kb.battery.step(kb.tell, now, now - keys.at, keys.count, kb.sent):
+                    if kb.battery.step(kb.tell, now, now - keys.at, keys.count, kb.sent, power(colors, level), state["music"] if state["playing"] else name):
                         state["battery"] = {"percent": kb.battery.percent, "at": round(kb.battery.at), "left": battery.history(SETTINGS.with_name("battery.csv"))["left"]}
         except (Exception, SystemExit) as e:
             state["problem"] = str(e) if isinstance(e, WrongKeyboard) else (  # of others only the kind: the text can hold colors

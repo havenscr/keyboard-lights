@@ -6,7 +6,9 @@ Only for a keyboard on its 2.4 GHz receiver with changed firmware:
 
 - The lights come back by themselves after the keyboard wakes up.
 - Hours of battery left are closer to the truth: the voltage is turned into charge, and the fast fall right after charging does not count.
-- The battery log notes how much light the keys gave and which look was on.
+- The hours left show under the light slider you drag, with what the change gives. They start from a first guess and learn from your own battery log.
+- Two savers in the battery window: lights off after 2, 5 or 10 minutes without a key, and fewer pictures a second.
+- The battery log notes how much light the keys gave, which look was on and which savers.
 
 ## 1.0.0
 

@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import uuid
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
@@ -59,6 +60,7 @@ from version import VERSION
 PORT = 8766
 FPS = 30
 AIR_FPS = 20      # over the receiver; measured limit is about 33 full frames a second
+SAVER_FPS = 10    # the battery saver "Moving lights"
 QUIET = 9 * 60    # seconds without a key before the receiver goes silent; the keyboard turns its lights off at 10 minutes
 MID = [(x + w / 2, y, w) for _, _, x, y, w in KEYS]
 WIDTH = max(x + w / 2 for x, _, w in MID)
@@ -1069,7 +1071,7 @@ def frame(name, t, bright, palette="synthwave", chosen={}):
 # Not in Documents: Windows ransomware protection blocks a background Python there.
 SETTINGS = personal.FOLDER / "settings.json"
 state = {"look": "a", "palette": "synthwave", "bright": 1.0, "speed": 1.0, "depth": 1, "tone": 50, "eggs_on": True, "eggs": {n: True for n in EGGS},
-         "opts": {}, "music": "rings", "playing": False, "home": None, "board": 0, "paused": False, "listen": True, "listening": False, "note": "", "problem": "", "quiet": False, "unsaved": "", "battery": None, "cable": False, "frame": MINE,
+         "opts": {}, "music": "rings", "playing": False, "home": None, "board": 0, "paused": False, "listen": True, "idle": 10, "smooth": True, "listening": False, "note": "", "problem": "", "quiet": False, "unsaved": "", "battery": None, "cable": False, "frame": MINE,
          "themes": {}, "mix": None, "scenes": {}, "paint": {}, "stamp": 0,
          "each": {}}  # brightness, speed, color depth and dark to light of every look you used
 lock = threading.Lock()
@@ -1116,6 +1118,12 @@ def valid(ask):
         new["paused"] = ask["paused"] is True
     if "listen" in ask:
         new["listen"] = ask["listen"] is True
+    if "idle" in ask:
+        if type(ask["idle"]) is not int or ask["idle"] not in battery.IDLES:
+            raise ValueError("no such time")
+        new["idle"] = ask["idle"]
+    if "smooth" in ask:
+        new["smooth"] = ask["smooth"] is True
     if "eggs_on" in ask:
         new["eggs_on"] = ask["eggs_on"] is True
     if "eggs" in ask:
@@ -1135,7 +1143,7 @@ def valid_sound(ask):
 
 HEX = re.compile("#[0-9a-fA-F]{6}")
 NUMBERS = ("bright", "speed", "depth", "tone")
-KEEP = ("look", "palette", *NUMBERS, "eggs_on", "eggs", "opts", "music", "themes", "mix", "scenes", "paint", "each", "listen")
+KEEP = ("look", "palette", *NUMBERS, "eggs_on", "eggs", "opts", "music", "themes", "mix", "scenes", "paint", "each", "listen", "idle", "smooth")
 MOST = 12  # own themes, and scenes
 
 
@@ -1492,8 +1500,43 @@ class Air:
             self.set_board(board)
 
 
+asked_at = -99.0  # when a page last changed something: that counts like a key for "Lights off when idle"
+
+
+def is_dark(now, keys):
+    """Lights off when idle, sooner than the keyboard does it by itself. Not while music plays."""
+    return keys.working and state["idle"] < 10 and not state["playing"] and now - max(keys.at, asked_at) > state["idle"] * 60
+
+
 def is_quiet(now, keys):
-    return keys.working and now - keys.at > QUIET  # not working: keep sending, as before
+    return keys.working and now - keys.at > QUIET or is_dark(now, keys)  # not working: keep sending, as before
+
+
+known = {"left": None}  # what the battery log says; read beside the drawing, because a long log takes a moment
+
+
+def read_log():
+    global known
+    known = battery.history(SETTINGS.with_name("battery.csv"))
+
+
+@functools.lru_cache(maxsize=64)
+def usual_light(name, palette, opts, depth, tone, stamp):
+    """The average light of a look at full board brightness, from 12 moments of it. stamp: painted keys can change it."""
+    o, moments = options(name, palette, json.loads(opts)), [3 + 2.3 * i for i in range(12)]
+    return sum(power(for_leds([shade(*c, tone) for c in scaled(ROUTINES[name][2](t, palette, o), 1)], depth), 255 * wave(name, t, o) ** 1.8) for t in moments) / 12
+
+
+def hours_for_page():
+    """Hours left with the lights as they are set now, and how many hours each saver time gives over 10 minutes."""
+    k = known
+    if k["left"] is None:
+        return {"left": None}
+    with lock:
+        now, palette, opts = dict(state), PALETTES[state["palette"]], json.dumps(state["opts"], sort_keys=True)
+    light = usual_light(now["look"], palette, opts, now["depth"], max(50, now["tone"]), now["stamp"]) * board_level(now["bright"], now["tone"], 1) / 255
+    ten = battery.hours_now(k, light, 10)
+    return {"left": battery.hours_now(k, light, now["idle"]), "saves": {n: round(battery.hours_now(k, light, n) - ten, 1) for n in battery.IDLES}}
 
 
 def cable_is_in():
@@ -1606,6 +1649,7 @@ def draw():
     effects, typing, mic = Effects(windows_is_down, last), Typing(last), Mic(stop)
     on_page, no_keys = Effects(lambda key: False, last), {n: False for n in EGGS}  # what the page may show: see below
     keys, steps, own = LastKey(VENDOR), 0, 0  # own: how often to send the per-key color mode
+    dark = 0  # how often "lights off" was sent; more than once, because a lone message can get lost
     ear = sound.Ear(stop, may_listen, heard)
     while not stop.is_set():
         now = time.perf_counter()
@@ -1704,7 +1748,11 @@ def draw():
             if state["quiet"]:
                 shown, board = [None] * LIGHTS, None  # send everything again after the next key
                 picked.set()
+                if dark < 5 and now - keys.at < QUIET and is_dark(now, keys):  # after that the keyboard does it by itself
+                    kb.set_board(keyboard.DARK)
+                    dark += 1
             elif not state["problem"]:
+                dark = 0
                 if air:
                     kb.frame(shown, colors, now)
                 else:
@@ -1714,8 +1762,10 @@ def draw():
                     board = state["board"] = level
                 if air:
                     kb.repeat(colors, board, now)
-                    if kb.battery.step(kb.tell, now, now - keys.at, keys.count, kb.sent, power(colors, level), state["music"] if state["playing"] else name):
-                        state["battery"] = {"percent": kb.battery.percent, "at": round(kb.battery.at), "left": battery.history(SETTINGS.with_name("battery.csv"))["left"]}
+                    if kb.battery.step(kb.tell, now, now - keys.at, keys.count, kb.sent, power(colors, level),
+                                       f"look {state['music'] if state['playing'] else name},idle {state['idle']},smooth {int(state['smooth'])}"):
+                        state["battery"] = {"percent": kb.battery.percent, "at": round(kb.battery.at)}
+                        threading.Thread(target=read_log, daemon=True).start()
         except (Exception, SystemExit) as e:
             state["problem"] = str(e) if isinstance(e, WrongKeyboard) else (  # of others only the kind: the text can hold colors
                 f"No answer from the keyboard. Check the cable, and close Keychron Launcher. ({type(e).__name__})")
@@ -1723,7 +1773,7 @@ def draw():
                 kb.close()
             kb = None
             stop.wait(1)
-        wake.wait(max(0, 1 / (AIR_FPS if isinstance(kb, Air) else FPS) - (time.perf_counter() - now)))
+        wake.wait(max(0, 1 / (FPS if not isinstance(kb, Air) else AIR_FPS if state["smooth"] else SAVER_FPS) - (time.perf_counter() - now)))
         wake.clear()
     if changed:
         give_back_at_last(kb)
@@ -1785,8 +1835,11 @@ def previews():
 
 
 def now_for_page():
+    hours = hours_for_page() if state["battery"] else {}
     with lock:
         out = {k: v for k, v in state.items() if k not in ("scenes", "themes", "paint", "each")}
+        if out["battery"]:
+            out["battery"] = {**out["battery"], **hours}
         return {**out, "options": {n: options_for_page(n, state["palette"], state["opts"]) for n in OPTIONS},
                 "scenes": [[n, x["name"], is_on(x)] for n, x in state["scenes"].items()],
                 "themes": [[n, *t] for n, t in state["themes"].items()],
@@ -1828,7 +1881,7 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/state":
             return self.reply(200, json.dumps(now_for_page()).encode())
         if self.path == "/battery":
-            return self.reply(200, json.dumps(battery.history(SETTINGS.with_name("battery.csv"))).encode())
+            return self.reply(200, json.dumps({**battery.history(SETTINGS.with_name("battery.csv")), **hours_for_page()}).encode())
         self.reply(404)
 
     def do_POST(self):
@@ -1846,6 +1899,8 @@ class Page(BaseHTTPRequestHandler):
                 bands, beat = valid_sound(ask)
                 sent_at = time.perf_counter()
                 return self.reply(200, heard(bands, beat) or b"{}")
+            global asked_at
+            asked_at = time.perf_counter()
             with lock:
                 before, steps, new = {k: state[k] for k in (*KEEP, "paused")}, undo[:], valid(ask)
                 try:
@@ -2006,6 +2061,27 @@ def check_music():
     print(f"music OK: {len(MUSIC)} effects in {len(PALETTES)} palettes, each stops when the sound does")
 
 
+def check_saver():
+    """Lights off when idle: only when asked, not while music plays, and a key or the page brings them back."""
+    global asked_at
+    keys, kept = types.SimpleNamespace(at=1000.0, working=True), ({k: state[k] for k in ("idle", "playing")}, asked_at)
+    asked_at = 0.0
+    try:
+        for idle, playing, passed, dark, quiet in ((10, False, 200, False, False), (10, False, 550, False, True), (2, False, 110, False, False),
+                                                   (2, False, 130, True, True), (2, True, 130, False, False), (2, True, 550, False, True), (5, False, 290, False, False), (5, False, 310, True, True)):
+            state.update(idle=idle, playing=playing)
+            assert (is_dark(1000 + passed, keys), is_quiet(1000 + passed, keys)) == (dark, quiet), (idle, playing, passed)
+        state.update(idle=2, playing=False)
+        asked_at = 1100.0
+        assert not is_dark(1130, keys) and is_dark(1230, keys), "a change on the page must count like a key"
+    finally:
+        state.update(kept[0])
+        asked_at = kept[1]
+    opts = json.dumps({"rain": {"rest": "#1185ac"}})
+    at = lambda bright, tone=50, name="rain": usual_light(name, PALETTES["synthwave"], opts, 1, max(50, tone), 0) * board_level(bright, tone, 1) / 255
+    assert at(1) > at(0.8) > at(0.5) > at(0.2) == at(0.1) and at(0.8, 20) < at(0.8) and at(1, 100) > at(1), "more light must cost more"
+
+
 def check_air():
     class Dev:
         def __init__(self):
@@ -2053,6 +2129,7 @@ def check_air():
         assert 1 <= sum(m[:4] == bytes([7, 3, what, value]) for m in kb.dev.got) <= 2, "brightness or color mode is not repeated"
     assert len(kb.dev.got) < 22
     assert (Air.CAP + 3) * Air.GAP < 0.8 / AIR_FPS, "a full frame does not fit"
+    check_saver()
     print("wireless OK: paced and capped, sends a change twice and then rests, no key waits long, puts every key and the color mode right within 3 seconds")
 
 
@@ -2437,9 +2514,9 @@ def main():
     lastkey.set_keys(mine["sends"], mine["media"])
     if own := personal.load_own():
         use_own(*own)
-    old = battery.history(SETTINGS.with_name("battery.csv"))
-    if mine["radio"] and old["points"]:
-        state["battery"] = {"percent": old["points"][-1][1], "at": old["points"][-1][0], "left": old["left"]}
+    read_log()
+    if mine["radio"] and known["points"]:
+        state["battery"] = {"percent": known["points"][-1][1], "at": known["points"][-1][0]}
     try:
         server = Server(("127.0.0.1", PORT), Page)
     except OSError:

@@ -327,7 +327,7 @@ const pickOne = (choices, onpick) => el("div", {className: "pick", role: "group"
 const idlePick = pickOne([[2, "2 min"], [5, "5 min"], [10, "10 min"]], v => set({idle: v})), smoothPick = pickOne([[true, "Smooth"], [false, "Saver"]], v => set({smooth: v}));
 const idleGain = el("span", {className: "soft"});
 const saver = (title, side, pick, tip) => { pick.setAttribute("aria-label", title); return el("div", {className: "saver", title: tip}, el("div", {className: "t"}, el("span", {textContent: title}), side), pick); };
-const savers = [saver("Lights off when idle", idleGain, idlePick, "Without a key for so long. While music plays, always 10 minutes. A key or a change on this page brings the lights back."),
+const savers = [saver("Lights off when idle", idleGain, idlePick, "Without a key for so long, also while music plays. A key or a change on this page brings the lights back."),
   saver("Moving lights", el("span", {className: "soft", textContent: "gain not measured yet"}), smoothPick, "Saver sends 10 pictures a second in place of 20.")];
 const levelText = el("h2"), leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. Only time you use it counts.`;
 const drawSavers = now => {

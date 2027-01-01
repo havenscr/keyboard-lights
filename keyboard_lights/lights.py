@@ -1504,8 +1504,8 @@ asked_at = -99.0  # when a page last changed something: that counts like a key f
 
 
 def is_dark(now, keys):
-    """Lights off when idle, sooner than the keyboard does it by itself. Not while music plays."""
-    return keys.working and state["idle"] < 10 and not state["playing"] and now - max(keys.at, asked_at) > state["idle"] * 60
+    """Lights off when idle, sooner than the keyboard does it by itself. While music plays too: 2 minutes means 2 minutes."""
+    return keys.working and state["idle"] < 10 and now - max(keys.at, asked_at) > state["idle"] * 60
 
 
 def is_quiet(now, keys):
@@ -2062,13 +2062,13 @@ def check_music():
 
 
 def check_saver():
-    """Lights off when idle: only when asked, not while music plays, and a key or the page brings them back."""
+    """Lights off when idle: only when asked, with music too, and a key or the page brings them back."""
     global asked_at
     keys, kept = types.SimpleNamespace(at=1000.0, working=True), ({k: state[k] for k in ("idle", "playing")}, asked_at)
     asked_at = 0.0
     try:
         for idle, playing, passed, dark, quiet in ((10, False, 200, False, False), (10, False, 550, False, True), (2, False, 110, False, False),
-                                                   (2, False, 130, True, True), (2, True, 130, False, False), (2, True, 550, False, True), (5, False, 290, False, False), (5, False, 310, True, True)):
+                                                   (2, False, 130, True, True), (2, True, 110, False, False), (2, True, 130, True, True), (10, True, 200, False, False), (5, False, 290, False, False), (5, False, 310, True, True)):
             state.update(idle=idle, playing=playing)
             assert (is_dark(1000 + passed, keys), is_quiet(1000 + passed, keys)) == (dark, quiet), (idle, playing, passed)
         state.update(idle=2, playing=False)

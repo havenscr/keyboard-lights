@@ -126,6 +126,17 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 .sw svg{width:18px;height:18px}
 #board.painting{touch-action:none;cursor:crosshair}
 #board.painting rect:hover,#board.painting rect:focus-visible{stroke:#fff;stroke-width:.06;outline:none}
+.whole .row{align-content:start}
+.whole small.hrs{display:flex!important;align-items:center;gap:7px;white-space:nowrap;color:#5fd68a;font-weight:600}
+.hrs svg{width:16px;height:16px}
+.gain{background:#17382a;color:#7be3a4;border-radius:10px;padding:1px 8px;font-size:13px;font-weight:600;white-space:nowrap}
+.gain.less{background:#43301a;color:#ffc98a}
+.narrow .whole small.hrs{font-size:12px;gap:5px}.narrow .whole .gain{padding:0 6px;font-size:12px}
+.saver{display:grid;gap:7px}.saver .t>*{white-space:nowrap}.saver .t{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:23px}
+.pick{display:flex;gap:4px;background:#0c0e13;border-radius:9px;padding:3px}
+.pick button{flex:1;border:0;background:none;color:var(--soft);padding:5px 8px;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:14px}
+.pick button:hover{color:var(--text)}
+.pick button[aria-pressed=true]{background:var(--raise);color:var(--text);box-shadow:inset 0 -2px var(--a)}
 #graph{width:100%;display:block}
 #graph text{fill:var(--soft);font-size:12px}
 /* tabs */
@@ -295,10 +306,44 @@ const editScenes = at => openPop(at, el("h2", {textContent: "Your scenes"}), ...
 /* battery */
 const pill = el("button", {className: "btn pill", hidden: true});
 const hoursLeft = h => h < 10 ? Math.max(.5, Math.round(h * 2) / 2) : Math.round(h);
+/* the hours left under Brightness, and under the other light sliders while they move, with what the move gives */
+let dragged = "", before = null, letGo = 0;
+const drag = id => { if (!LIT.includes(id)) return; if (!dragged && last?.battery) before = last.battery.left; dragged = id; clearTimeout(letGo); letGo = setTimeout(() => { dragged = ""; before = null; }, 4000); };
+const LIT = ["bright", "tone", "depth"], hints = Object.fromEntries(LIT.map(id => { const n = whole.querySelector("#" + id).closest("label").querySelector("small"); n.usual = n.textContent; return [id, n]; }));
+const gainOf = h => { const g = el("span", {className: "gain" + (h < 0 ? " less" : ""), textContent: (h > 0 ? "+" : "\u2212") + Math.abs(h) + " h"}); return h ? [g] : []; };
+const drawHours = now => {
+  const h = now.battery.left, known = h != null && !now.cable && !now.paused;
+  for (const id of LIT) {
+    const n = hints[id], show = known && id === (dragged || "bright"), gain = show && dragged && before != null ? hoursLeft(h) - hoursLeft(before) : 0;
+    const key = show ? hoursLeft(h) + " " + gain + narrow.matches : "";
+    if (n.dataset.key === key) continue;
+    n.dataset.key = key; n.classList.toggle("hrs", show);
+    if (show) n.replaceChildren(icon("battery"), (narrow.matches ? "" : "about ") + hoursLeft(h) + " h left", ...gainOf(gain)); else n.textContent = n.usual;
+  }
+};
+
+/* the two savers, in the battery window */
+const pickOne = (choices, onpick) => el("div", {className: "pick", role: "group"}, ...choices.map(([value, text]) => { const b = el("button", {textContent: text}); b.value2 = value; b.onclick = () => { for (const o of b.parentNode.children) o.setAttribute("aria-pressed", o === b); onpick(value); }; return b; }));
+const idlePick = pickOne([[2, "2 min"], [5, "5 min"], [10, "10 min"]], v => set({idle: v})), smoothPick = pickOne([[true, "Smooth"], [false, "Saver"]], v => set({smooth: v}));
+const idleGain = el("span", {className: "soft"});
+const saver = (title, side, pick, tip) => { pick.setAttribute("aria-label", title); return el("div", {className: "saver", title: tip}, el("div", {className: "t"}, el("span", {textContent: title}), side), pick); };
+const savers = [saver("Lights off when idle", idleGain, idlePick, "Without a key for so long, also while music plays. A key or a change on this page brings the lights back."),
+  saver("Moving lights", el("span", {className: "soft", textContent: "gain not measured yet"}), smoothPick, "Saver sends 10 pictures a second in place of 20.")];
+const levelText = el("h2"), leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. Only time you use it counts.`;
+const drawSavers = now => {
+  const level = now.cable ? "On the cable" : `Battery ${now.battery.percent}%`;
+  if (levelText.textContent !== level) levelText.textContent = level;
+  if (now.battery.left != null && leftText.textContent !== leftLine(now)) leftText.textContent = leftLine(now);
+  if (Date.now() - touched > 600) for (const [p, v] of [[idlePick, now.idle], [smoothPick, now.smooth]]) for (const b of p.children) b.setAttribute("aria-pressed", b.value2 === v);
+  const s = now.battery.saves, n = s ? Math.round(s[now.idle === 10 ? 2 : now.idle]) : 0;
+  idleGain.className = n && now.idle !== 10 ? "gain" : "soft";
+  idleGain.textContent = !n ? "" : now.idle === 10 ? `2 min: +${n} h` : `about +${n} h`;
+};
 const drawBattery = now => {
   const b = now.battery; pill.hidden = !b;
+  if (b) { drawHours(now); drawSavers(now); }
   const key = b && b.at + (now.cable ? " cable" : "") + b.left;
-  if (!b || pill.dataset.at === key) return;
+  if (!b || pill.dataset.at === key || dragged) return;  // while you drag, the number is under the slider
   pill.dataset.at = key; pill.classList.toggle("low", !now.cable && b.percent <= 20);
   pill.replaceChildren(icon(now.cable ? "plug" : "battery"), now.cable ? "Cable" : b.percent + "%" + (b.left == null ? "" : `, ${hoursLeft(b.left)} h left`)); pill.title = (now.cable ? `On the cable it does not tell its level. Last was ${b.percent}%, read ` : "Read ") + new Date(b.at * 1000).toLocaleString([], {weekday: "short", hour: "numeric", minute: "2-digit"});
 };
@@ -312,8 +357,8 @@ pill.onclick = async () => {
     const day = t => new Date(t * 1000).toLocaleString([], t1 - t0 > 172800 ? {month: "short", day: "numeric"} : {weekday: "short", hour: "numeric"});
     for (const [t, side] of [[t0, "start"], [t1, "end"]]) { const n = g.appendChild(svg("text", {x: X(t), y: 120, "text-anchor": side})); n.textContent = side === "end" ? "now" : day(t); }
   }
-  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 5)} of 5% lost so far.` : `About ${hoursLeft(h.left)} hours of use left${last.cable ? " at the last level" : ""}. Only time you use it counts.`;
-  openPop(pill, el("h2", {textContent: last.cable ? "On the cable" : `Battery ${last.battery.percent}%`}), el("p", {className: "soft", textContent: days}), g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}));
+  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 4)} of 4% lost so far.` : ""; leftText.textContent = days || leftLine(last);
+  openPop(pill, levelText, leftText, g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}), ...savers);
 };
 
 /* one control for one option */
@@ -426,7 +471,7 @@ const refresh = async now => {
 setInterval(() => { if (!document.hidden && !calm.matches) tiles.forEach(b => { if (b.getAttribute("aria-pressed") === "true" || b.matches(":hover")) { b.n++; paint(b); } }); }, 125);
 
 const texts = {bright: v => Math.round(v * 100) + "%", tone: v => Math.round(v), depth: v => Math.round(v * 100) + "%", speed: v => (+v).toFixed(2).replace(/0$/, "") + "x"};
-for (const id in texts) { const i = $(id); i.draw = () => { fill(i); $(id + "Text").value = texts[id](i.value); }; i.oninput = () => { i.draw(); set({[id]: +i.value}, false, id); }; }
+for (const id in texts) { const i = $(id); i.draw = () => { fill(i); $(id + "Text").value = texts[id](i.value); }; i.oninput = () => { i.draw(); drag(id); set({[id]: +i.value}, false, id); }; }
 const follow = now => controls.forEach(({name, key, i}) => { const v = now.options[name][key]; if (Date.now() - (i.moved || 0) < 600) return; if (typeof v === "boolean") i.checked = v; else { i.value = v; i.draw(); } });
 const light = ([h, s, v]) => { const f = (n, k = (n + h / 256 * 6) % 6) => v / 255 - v / 255 * s / 255 * Math.max(0, Math.min(k, 4 - k, 1)); return .3 * f(5) + .59 * f(3) + .11 * f(1); };
 $("paused").onclick = () => set({paused: $("paused").getAttribute("aria-pressed") !== "true"});

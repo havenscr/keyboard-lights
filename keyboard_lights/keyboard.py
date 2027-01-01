@@ -34,13 +34,17 @@ class WrongKeyboard(Exception):
     pass
 
 
+DARK = 0
+
+
 def check(message):
     """Return the padded 32 byte message, or refuse it."""
     m = bytes(message)
     if m in FIXED:
         return m.ljust(SIZE, b"\0")
-    # Whole-board brightness, not saved. Below 10 it could look dead, so that needs an owner who had it that dark.
-    if len(m) == 4 and m[:3] == bytes([0x07, 3, 1]) and (m[3] >= 10 or m[3] in seen_levels):
+    # Whole-board brightness, not saved. 1 to 9 could look dead, so that needs an owner who had it that dark.
+    # DARK is only for "Lights off when idle".
+    if len(m) == 4 and m[:3] == bytes([0x07, 3, 1]) and (m[3] >= 10 or m[3] == DARK or m[3] in seen_levels):
         return m.ljust(SIZE, b"\0")
     # The per-key color effect, or the one the keyboard was on before. Not saved.
     if len(m) == 4 and m[:3] == bytes([0x07, 3, 2]) and (m[3] == PER_KEY or m[3] in seen_effects):
@@ -54,7 +58,7 @@ def check(message):
 def self_check():
     good = [[1], [0xC0], [8, 3, 1], [8, 3, 2], [0xA8, 1], [0xA8, 5], [0xA8, 7],
             [0xA8, 9, 0, 9], [0xA8, 9, 99, 9], [0xA8, 9, 107, 1],
-            [7, 3, 1, 10], [7, 3, 1, 255], [7, 3, 2, PER_KEY], [0xA8, 10, 0, 1, 1, 2, 3], [0xA8, 10, 99, 9] + [255] * 27]
+            [7, 3, 1, DARK], [7, 3, 1, 10], [7, 3, 1, 255], [7, 3, 2, PER_KEY], [0xA8, 10, 0, 1, 1, 2, 3], [0xA8, 10, 99, 9] + [255] * 27]
     kept = set(seen_effects), set(seen_levels)
     seen_effects.clear()
     seen_levels.clear()
@@ -66,7 +70,7 @@ def self_check():
     trial = [[a] for a in range(256)] + [[a, b] for a in range(256) for b in range(256)]
     trial += [[8, a, b] for a in range(256) for b in range(256)]
     trial += [[7, 3, a, b] for a in range(256) if a != 1 for b in (0, 10, 255)]
-    trial += [[7, 3, 1, v] for v in range(10)] + [[7, 3, 1, 50, 1], [7, 2, 1, 50], [7, 0, 1, 50]]
+    trial += [[7, 3, 1, v] for v in range(1, 10)] + [[7, 3, 1, 50, 1], [7, 2, 1, 50], [7, 0, 1, 50]]
     trial += [[7, 3, 2, v] for v in range(256)] + [[a, 0, 0, 0] for a in range(256)]
     trial += [[5, 0, 0, 0, 0, 4], [6], [18, 0, 0, 28], [], [9, 3, 1], [9, 3], [9, 0, 0, 0], [0xA8, 2, 0, 0], [0xA8, 8, 1],
               [0xA8, 9, 0, 0], [0xA8, 9, 0, 10], [0xA8, 9, 100, 9], [0xA8, 9, 108, 1],
@@ -83,8 +87,8 @@ def self_check():
         else:
             raise AssertionError("let through: " + bytes(m).hex(" "))
     seen_effects.add(5)
-    seen_levels.add(0)
-    assert check([7, 3, 2, 5]) and check([7, 3, 1, 0]), "what the keyboard reported must be allowed again"
+    seen_levels.add(4)
+    assert check([7, 3, 2, 5]) and check([7, 3, 1, 4]), "what the keyboard reported must be allowed again"
     for m in ([7, 3, 2, 6], [7, 3, 1, 1]):
         try:
             check(m)

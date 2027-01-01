@@ -23,6 +23,7 @@ Key glow is the one effect that sees every key. A pressed key is kept as a light
 light on the keyboard. Typing heat only counts key messages.
 """
 import bisect
+import collections
 import colorsys
 import ctypes
 import functools
@@ -1500,6 +1501,7 @@ class Air:
             self.set_board(board)
 
 
+LIT_AGAIN = 594    # seconds without a key when the brightness comes back: just before the keyboard turns its lights off itself
 asked_at = -99.0  # when a page last changed something: that counts like a key for "Lights off when idle"
 
 
@@ -1515,16 +1517,35 @@ def is_quiet(now, keys):
 known = {"left": None}  # what the battery log says; read beside the drawing, because a long log takes a moment
 
 
+def dark_step(age, dark, since, idle_over):
+    """What to send while the lights are off: 0, a brightness to leave it with, or None for nothing.
+    dark: how often 0 was sent, since: seconds since the last of these messages. More than once, and not at once, because the
+    radio can be gone for a moment. Just before the keyboard turns its lights off by itself the brightness goes back:
+    later it takes none, and it must not stay black with another PC or over Bluetooth."""
+    if idle_over and age < QUIET:
+        return keyboard.DARK if dark < 5 and since > 2 else None
+    return min(state["home"], state["board"] or 255) if dark and LIT_AGAIN <= age < LIT_AGAIN + 5 and since > 1.5 else None
+
+
 def read_log():
     global known
     known = battery.history(SETTINGS.with_name("battery.csv"))
 
 
 @functools.lru_cache(maxsize=64)
-def usual_light(name, palette, opts, depth, tone, stamp):
-    """The average light of a look at full board brightness, from 12 moments of it. stamp: painted keys can change it."""
+def usual_light(name, palette, opts, depth, tone, bright, stamp):
+    """The average light of a look, from 12 moments of it, drawn as draw() does it. stamp: painted keys can change it."""
     o, moments = options(name, palette, json.loads(opts)), [3 + 2.3 * i for i in range(12)]
-    return sum(power(for_leds([shade(*c, tone) for c in scaled(ROUTINES[name][2](t, palette, o), 1)], depth), 255 * wave(name, t, o) ** 1.8) for t in moments) / 12
+    return sum(power(for_leds([shade(*c, max(50, tone)) for c in scaled(ROUTINES[name][2](t, palette, o), 1)], depth), board_level(bright, tone, wave(name, t, o))) for t in moments) / 12
+
+
+heard_light = collections.deque(maxlen=24)  # (when, effect, its colors): the music effect of the last 2 minutes of music
+
+
+def music_light(name, depth, tone, bright):
+    """The average light of a music effect as it really was just now, or None: it depends on the song, so it cannot be known before."""
+    seen = [c for at, n, c in list(heard_light) if n == name and time.perf_counter() - at < 600]
+    return sum(power(for_leds([shade(*c, max(50, tone)) for c in x], depth), board_level(bright, tone, 1)) for x in seen) / len(seen) if seen else None
 
 
 def hours_for_page():
@@ -1534,7 +1555,9 @@ def hours_for_page():
         return {"left": None}
     with lock:
         now, palette, opts = dict(state), PALETTES[state["palette"]], json.dumps(state["opts"], sort_keys=True)
-    light = usual_light(now["look"], palette, opts, now["depth"], max(50, now["tone"]), now["stamp"]) * board_level(now["bright"], now["tone"], 1) / 255
+    light = music_light(now["music"], now["depth"], now["tone"], now["bright"])
+    if light is None:
+        light = usual_light(now["look"], palette, opts, now["depth"], now["tone"], now["bright"], now["stamp"])
     ten = battery.hours_now(k, light, 10)
     return {"left": battery.hours_now(k, light, now["idle"]), "saves": {n: round(battery.hours_now(k, light, n) - ten, 1) for n in battery.IDLES}}
 
@@ -1649,7 +1672,7 @@ def draw():
     effects, typing, mic = Effects(windows_is_down, last), Typing(last), Mic(stop)
     on_page, no_keys = Effects(lambda key: False, last), {n: False for n in EGGS}  # what the page may show: see below
     keys, steps, own = LastKey(VENDOR), 0, 0  # own: how often to send the per-key color mode
-    dark = 0  # how often "lights off" was sent; more than once, because a lone message can get lost
+    dark, dark_at = 0, -99.0  # how often "lights off" was sent, and when last
     ear = sound.Ear(stop, may_listen, heard)
     while not stop.is_set():
         now = time.perf_counter()
@@ -1670,6 +1693,8 @@ def draw():
                 blended = min(1, max(0, blended + (3 if state["playing"] else -1.5) * passed))
                 if blended:
                     dance = MUSIC[state["music"]][2](now, colors_now, options(state["music"], colors_now, opts), music, state["speed"])
+                    if blended == 1 and (not heard_light or now - heard_light[-1][0] > 5):
+                        heard_light.append((now, state["music"], scaled(dance, 1)))
                     colors = dance if blended == 1 else [mix(a, b, blended) for a, b in zip(colors, dance)]
                 level = board_level(state["bright"], state["tone"], blend(breath, 1, blended))
                 if play:
@@ -1748,11 +1773,12 @@ def draw():
             if state["quiet"]:
                 shown, board = [None] * LIGHTS, None  # send everything again after the next key
                 picked.set()
-                if dark < 5 and now - keys.at < QUIET and is_dark(now, keys):  # after that the keyboard does it by itself
-                    kb.set_board(keyboard.DARK)
-                    dark += 1
+                level = dark_step(now - keys.at, dark, now - dark_at, is_dark(now, keys))
+                if level is not None:
+                    kb.set_board(level)
+                    dark, dark_at = dark + (level == keyboard.DARK), now
             elif not state["problem"]:
-                dark = 0
+                dark, dark_at = 0, -99.0
                 if air:
                     kb.frame(shown, colors, now)
                 else:
@@ -2064,7 +2090,7 @@ def check_music():
 def check_saver():
     """Lights off when idle: only when asked, with music too, and a key or the page brings them back."""
     global asked_at
-    keys, kept = types.SimpleNamespace(at=1000.0, working=True), ({k: state[k] for k in ("idle", "playing")}, asked_at)
+    keys, kept = types.SimpleNamespace(at=1000.0, working=True), ({k: state[k] for k in ("idle", "playing", "home", "board")}, asked_at)
     asked_at = 0.0
     try:
         for idle, playing, passed, dark, quiet in ((10, False, 200, False, False), (10, False, 550, False, True), (2, False, 110, False, False),
@@ -2074,12 +2100,34 @@ def check_saver():
         state.update(idle=2, playing=False)
         asked_at = 1100.0
         assert not is_dark(1130, keys) and is_dark(1230, keys), "a change on the page must count like a key"
+        state["home"], state["board"], sent, dark, at = 180, 171, [], 0, -99.0
+        for i in range(121 * 20, 800 * 20):  # the whole pause, as draw() does it
+            age = i / 20
+            if (v := dark_step(age, dark, age - at, age > 120)) is not None:
+                sent.append((age, v))
+                dark, at = dark + (v == keyboard.DARK), age
+        off, back = [a for a, v in sent if v == 0], [a for a, v in sent if v == 171]
+        assert len(off) == 5 and off[-1] - off[0] > 8, ("one second without radio must not keep the lights on", off)
+        assert len(back) >= 3 and LIT_AGAIN <= back[0] and back[-1] < 600, ("the keyboard must not stay black", back)
+        assert dark_step(LIT_AGAIN + 1, 0, 99, False) is None, "nothing to give back when the lights were never turned off"
     finally:
         state.update(kept[0])
         asked_at = kept[1]
     opts = json.dumps({"rain": {"rest": "#1185ac"}})
-    at = lambda bright, tone=50, name="rain": usual_light(name, PALETTES["synthwave"], opts, 1, max(50, tone), 0) * board_level(bright, tone, 1) / 255
+    at = lambda bright, tone=50, name="rain": usual_light(name, PALETTES["synthwave"], opts, 1, tone, bright, 0)
+    before = list(heard_light)
+    try:
+        heard_light.clear()
+        assert music_light("rings", 1, 50, 1) is None, "no music yet: the look counts"
+        heard_light.extend((time.perf_counter(), "rings", [(0, 0, v)] * LIGHTS) for v in (255, 0))
+        white, other = music_light("rings", 1, 50, 1), music_light("floor", 1, 50, 1)
+        heard_light[0] = heard_light[1] = (time.perf_counter() - 700, *heard_light[0][1:])
+        assert 0 < white <= 3 and other is None and music_light("rings", 1, 50, 1) is None, ("only this effect, and only from just now", white, other)
+    finally:
+        heard_light.clear()
+        heard_light.extend(before)
     assert at(1) > at(0.8) > at(0.5) > at(0.2) == at(0.1) and at(0.8, 20) < at(0.8) and at(1, 100) > at(1), "more light must cost more"
+    assert at(1, 50, "breathe") < at(1, 50, "a") and at(0.1, 50, "breathe") == at(0.1, 50, "a"), "at the lowest brightness breathing saves nothing"
 
 
 def check_air():

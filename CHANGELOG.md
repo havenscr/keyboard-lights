@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 1.1.0
 
 Only for a keyboard on its 2.4 GHz receiver with changed firmware:
 

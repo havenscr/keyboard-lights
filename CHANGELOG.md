@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- Hours of battery left start from Keychron's own ratings, and your log moves them only as the battery really empties. Before, a level that stood still for a few hours made them climb far too high. The gain of dimmer lights is smaller and closer to the truth: having lights on at all costs power.
+
 ## 1.1.0
 
 Only for a keyboard on its 2.4 GHz receiver with changed firmware:

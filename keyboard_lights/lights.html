@@ -329,7 +329,7 @@ const idleGain = el("span", {className: "soft"});
 const saver = (title, side, pick, tip) => { pick.setAttribute("aria-label", title); return el("div", {className: "saver", title: tip}, el("div", {className: "t"}, el("span", {textContent: title}), side), pick); };
 const savers = [saver("Lights off when idle", idleGain, idlePick, "Without a key for so long, also while music plays. A key or a change on this page brings the lights back."),
   saver("Moving lights", el("span", {className: "soft", textContent: "gain not measured yet"}), smoothPick, "Saver sends 10 pictures a second in place of 20.")];
-const levelText = el("h2"), leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. Only time you use it counts.`;
+const levelText = el("h2"), leftText = el("p", {className: "soft"}), leftLine = now => `About ${hoursLeft(now.battery.left)} hours of use left${now.cable ? " at the last level" : ""}. A guess from Keychron's ratings and your own log. Only time you use it counts.`;
 const drawSavers = now => {
   const level = now.cable ? "On the cable" : `Battery ${now.battery.percent}%`;
   if (levelText.textContent !== level) levelText.textContent = level;
@@ -357,7 +357,7 @@ pill.onclick = async () => {
     const day = t => new Date(t * 1000).toLocaleString([], t1 - t0 > 172800 ? {month: "short", day: "numeric"} : {weekday: "short", hour: "numeric"});
     for (const [t, side] of [[t0, "start"], [t1, "end"]]) { const n = g.appendChild(svg("text", {x: X(t), y: 120, "text-anchor": side})); n.textContent = side === "end" ? "now" : day(t); }
   }
-  const days = h.left == null ? `Still learning how fast it drains: ${h.hours} of 3 hours of use and ${Math.min(h.lost, 4)} of 4% lost so far.` : ""; leftText.textContent = days || leftLine(last);
+  const days = h.left == null ? `Still learning how you use it: ${h.hours} of 1 hour of use so far.` : ""; leftText.textContent = days || leftLine(last);
   openPop(pill, levelText, leftText, g, el("p", {className: "soft", textContent: pill.title + ". It is read over 2.4 GHz, about every 10 minutes while you type."}), ...savers);
 };
 
